@@ -1,0 +1,326 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:is(.dark *));
+
+@utility container {
+  margin-inline: auto;
+  padding-inline: 2rem;
+  @media (width >= --theme(--breakpoint-sm)) {
+    max-width: none;
+  }
+  @media (width >= 1400px) {
+    max-width: 1400px;
+  }
+}
+
+@theme {
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+
+  --color-sidebar: hsl(var(--sidebar-background));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+  --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+  --color-sidebar-border: hsl(var(--sidebar-border));
+  --color-sidebar-ring: hsl(var(--sidebar-ring));
+
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-accordion-content-height);
+    }
+  }
+  @keyframes accordion-up {
+    from {
+      height: var(--radix-accordion-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+}
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 222.2 47.4% 11.2%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 222.2 84% 4.9%;
+    --radius: 0.5rem;
+    --chart-1: 12 76% 61%;
+    --chart-2: 173 58% 39%;
+    --chart-3: 197 37% 24%;
+    --chart-4: 43 74% 66%;
+    --chart-5: 27 87% 67%;
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+    --chart-1: 220 70% 50%;
+    --chart-2: 160 60% 45%;
+    --chart-3: 30 80% 55%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 340 75% 55%;
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/*
+  ---break---
+*/
+
+:root {
+  --sidebar: hsl(0 0% 98%);
+  --sidebar-foreground: hsl(240 5.3% 26.1%);
+  --sidebar-primary: hsl(240 5.9% 10%);
+  --sidebar-primary-foreground: hsl(0 0% 98%);
+  --sidebar-accent: hsl(240 4.8% 95.9%);
+  --sidebar-accent-foreground: hsl(240 5.9% 10%);
+  --sidebar-border: hsl(220 13% 91%);
+  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+}
+
+/*
+  ---break---
+*/
+
+.dark {
+  --sidebar: hsl(240 5.9% 10%);
+  --sidebar-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-primary: hsl(224.3 76.3% 48%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(240 3.7% 15.9%);
+  --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-border: hsl(240 3.7% 15.9%);
+  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+}
+
+/*
+  ---break---
+*/
+
+@theme inline {
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+  /*
+  ---break---
+*/
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-accordion-content-height);
+    }
+  }
+  /*
+  ---break---
+*/
+  @keyframes accordion-up {
+    from {
+      height: var(--radix-accordion-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+}
+
+/*
+  ---break---
+*/
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+
+@layer utilities {
+  .vc-scrollbar {
+    /* Firefox */
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) hsl(var(--background));
+  }
+
+  /* Chromium / Safari */
+  .vc-scrollbar::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .vc-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .vc-scrollbar::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+}/* Scoped creation-workspace visual and motion language. */
+.studio-shell { --studio-ease: cubic-bezier(.22,1,.36,1); --studio-spring: cubic-bezier(.34,1.3,.64,1); }
+.studio-shell > div { background-image: radial-gradient(ellipse at 8% 0%,rgb(163 230 53 / .055),transparent 42%); }
+.studio-shell header.sticky { backdrop-filter: blur(18px); box-shadow:0 1px 0 rgb(0 0 0 / .025); }
+.studio-shell main { padding-top:1.75rem; }
+.studio-shell h1 { letter-spacing:-.035em; }
+.studio-shell h2 { letter-spacing:-.015em; }
+.studio-shell button,.studio-shell a { transition:background-color .18s var(--studio-ease),color .18s var(--studio-ease),box-shadow .22s var(--studio-ease),translate .18s var(--studio-spring); }
+.studio-shell button:not(:disabled):active { translate:0 1px; }
+.studio-shell button:focus-visible,.studio-shell select:focus-visible,.studio-shell textarea:focus-visible { outline:2px solid hsl(var(--ring));outline-offset:3px; }
+.studio-shell input,.studio-shell textarea,.studio-shell select { transition:border-color .2s var(--studio-ease),box-shadow .2s var(--studio-ease),background-color .2s var(--studio-ease); }
+.studio-shell textarea:focus { box-shadow:0 0 0 4px rgb(163 230 53 / .09); }
+.studio-shell .studio-card { box-shadow:0 2px 5px rgb(0 0 0 / .025);transition:box-shadow .3s var(--studio-ease),border-color .3s var(--studio-ease); }
+.studio-shell .studio-nav-item { position:relative;isolation:isolate;background:transparent!important; }
+.studio-nav-item > :not(.studio-selection) { position:relative;z-index:1; }
+.studio-selection { position:absolute;inset:0;border-radius:inherit;z-index:0;background:hsl(var(--secondary));box-shadow:0 1px 3px rgb(0 0 0 / .04);pointer-events:none; }
+.studio-selection-dark { background:#1c1917; }
+.dark .studio-selection-dark { background:#bef264; }
+.studio-shell aside { transition:width .32s var(--studio-ease),box-shadow .3s var(--studio-ease); }
+.studio-shell [role=tabpanel][data-state=active],.studio-shell [role=status],.studio-shell [role=alert] { animation:studio-enter .3s var(--studio-ease) both; }
+.studio-shell details[open] > :not(summary) { animation:studio-enter .25s var(--studio-ease) both; }
+.studio-shell summary { padding-block:.25rem;transition:color .2s var(--studio-ease); }
+.studio-shell [data-slot=slider-thumb] { transition:box-shadow .2s var(--studio-ease),scale .2s var(--studio-spring); }
+.studio-shell [data-slot=slider-thumb]:active { scale:1.16; }
+.studio-shell [data-slot=slider-range] { background:linear-gradient(90deg,#84cc16,#a3e635); }
+.studio-shell .studio-dropzone { transition:background-color .25s var(--studio-ease),box-shadow .25s var(--studio-ease); }
+.studio-shell .studio-dropzone:focus-within { box-shadow:inset 0 0 0 1px rgb(132 204 22 / .35); }
+.studio-shell .studio-dropzone[data-dragging=true] { background:rgb(163 230 53 / .12);box-shadow:inset 0 0 0 2px #84cc16; }
+body:has(.studio-shell) [role=dialog] { border-radius:1.25rem;box-shadow:0 24px 80px rgb(0 0 0 / .18);animation-timing-function:var(--studio-ease,cubic-bezier(.22,1,.36,1)); }
+body:has(.studio-shell) [role=dialog][data-state=open] { animation-duration:320ms; }
+body:has(.studio-shell) [role=dialog][data-state=closed] { animation-duration:160ms; }
+.studio-shell .studio-primary { box-shadow:0 4px 12px rgb(132 204 22 / .13); }
+@media (hover:hover) {
+ .studio-shell .studio-card:hover { border-color:color-mix(in srgb,hsl(var(--foreground)) 18%,hsl(var(--border)));box-shadow:0 8px 24px rgb(0 0 0 / .055); }
+ .studio-shell button:not(:disabled):hover { translate:0 -1px; }
+ .studio-shell .studio-primary:not(:disabled):hover { box-shadow:0 7px 20px rgb(132 204 22 / .24); }
+}
+@keyframes studio-enter { from { opacity:0;translate:0 8px; } to { opacity:1;translate:0 0; } }
+.studio-shell[data-motion-paused=true] *, .studio-shell [hidden] * { animation-play-state:paused!important; }
+@media (prefers-reduced-motion:reduce) {
+ .studio-shell *,body:has(.studio-shell) [role=dialog] { animation:none!important;transition:none!important;scroll-behavior:auto!important; }
+ .studio-shell button { translate:none!important; }
+}

@@ -1,0 +1,88 @@
+{
+  "compilerOptions": {
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "sourceMap": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./*"
+      ]
+    },
+    "target": "ES2017"
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    ".next-admin/types/**/*.ts",
+    ".next-admin/dev/types/**/*.ts",
+    ".next-admin-v2/types/**/*.ts",
+    ".next-admin-v2/dev/types/**/*.ts",
+    ".next-cloud-market/types/**/*.ts",
+    ".next-cloud-market/dev/types/**/*.ts",
+    ".next-cloud-market-v2/types/**/*.ts",
+    ".next-cloud-market-v2/dev/types/**/*.ts",
+    ".next-cloud-market-v3/types/**/*.ts",
+    ".next-cloud-market-v3/dev/types/**/*.ts",
+    ".next-admin-estimates/types/**/*.ts",
+    ".next-admin-estimates/dev/types/**/*.ts",
+    ".next-admin-duration/types/**/*.ts",
+    ".next-admin-duration/dev/types/**/*.ts",
+    ".next-reference-expanded/types/**/*.ts",
+    ".next-reference-expanded/dev/types/**/*.ts",
+    ".next-studio-motion/types/**/*.ts",
+    ".next-studio-motion/dev/types/**/*.ts",
+    ".next-reference-1080/types/**/*.ts",
+    ".next-reference-1080/dev/types/**/*.ts",
+    ".next-local-reference/types/**/*.ts",
+    ".next-local-reference/dev/types/**/*.ts",
+    ".next-shared-subscription/types/**/*.ts",
+    ".next-shared-subscription/dev/types/**/*.ts",
+    ".next-creation-confirmation/types/**/*.ts",
+    ".next-creation-confirmation/dev/types/**/*.ts",
+    ".next-image-ratios/types/**/*.ts",
+    ".next-image-ratios/dev/types/**/*.ts",
+    ".next-real-names/types/**/*.ts",
+    ".next-real-names/dev/types/**/*.ts",
+    ".next-cancel-stages/types/**/*.ts",
+    ".next-cancel-stages/dev/types/**/*.ts",
+    ".next-admin-2k/types/**/*.ts",
+    ".next-admin-2k/dev/types/**/*.ts",
+    ".next-canvas-admin/types/**/*.ts",
+    ".next-canvas-admin/dev/types/**/*.ts",
+    ".next-canvas-switch-preview/types/**/*.ts",
+    ".next-canvas-switch-preview/dev/types/**/*.ts",
+    ".next-password-policy/types/**/*.ts",
+    ".next-password-policy/dev/types/**/*.ts",
+    ".next-user-menu/types/**/*.ts",
+    ".next-user-menu/dev/types/**/*.ts",
+    ".next-canvas-access/types/**/*.ts",
+    ".next-canvas-access/dev/types/**/*.ts",
+    ".next-history-scroll/types/**/*.ts",
+    ".next-history-scroll/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

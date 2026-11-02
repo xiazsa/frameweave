@@ -1,0 +1,7 @@
+{
+  "server": "http://127.0.0.1:8091",
+  "api_prefix": "/api",
+  "token": "REPLACE_WITH_REGISTERED_WORKER_TOKEN",
+  "comfy": "http://127.0.0.1:8188",
+  "state_dir": "./worker/state"
+}

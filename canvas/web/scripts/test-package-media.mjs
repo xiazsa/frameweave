@@ -1,0 +1,25 @@
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import assert from 'node:assert/strict';
+const require=createRequire(import.meta.url);
+const {build}=createRequire(require.resolve('vite/package.json'))('esbuild');
+const output=resolve('node_modules/.cache/package-media-test.mjs');
+await build({entryPoints:['src/services/package-media.ts'],outfile:output,bundle:true,platform:'node',format:'esm',define:{'import.meta.env':'{}'},plugins:[{name:'uploads',setup(b){
+ b.onResolve({filter:/^\.\/(image-storage|file-storage)$/},a=>({path:a.path,namespace:'test'}));
+ b.onLoad({filter:/.*/,namespace:'test'},a=>({contents:`export async function ${a.path.includes('image')?'uploadImage':'uploadMediaFile'}(blob){return {storageKey:'platform:recipient-${a.path.includes('image')?'image':'media'}',url:'/api/media/recipient-${a.path.includes('image')?'image':'media'}'}}`,loader:'js'}));
+}}]});
+const {importPackageMedia}=await import(pathToFileURL(output));
+const source={nodes:[{metadata:{storageKey:'platform:sender',content:'/api/media/sender'}},{metadata:{storageKey:'video:old',content:'blob:old'}},{title:'keep text',metadata:{storageKey:'platform:sender',content:'/api/media/sender'}}],cover:'/api/media/sender'};
+const files=[{storageKey:'platform:sender',path:'image.png',mimeType:'image/png'},{storageKey:'video:old',path:'video.mp4',mimeType:'video/mp4'}];
+const archive=new Map([['image.png',new Blob(['image'])],['video.mp4',new Blob(['video'])]]);
+const restored=await importPackageMedia(source,files,archive);
+assert.equal(restored.nodes[0].metadata.storageKey,'platform:recipient-image');
+assert.equal(restored.nodes[0].metadata.content,'/api/media/recipient-image');
+assert.equal(restored.cover,'/api/media/recipient-image');
+assert.equal(restored.nodes[1].metadata.storageKey,'platform:recipient-media');
+assert.equal(restored.nodes[1].metadata.content,'/api/media/recipient-media');
+assert.equal(restored.nodes[2].title,'keep text');
+assert.equal(source.nodes[0].metadata.storageKey,'platform:sender');
+await assert.rejects(importPackageMedia(source,files,new Map()),/缺少媒体/);
+console.log('PASS: recipient-owned image/video imports, shared references and cover remapping, original preserved, missing-file rejection');

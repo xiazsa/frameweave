@@ -1,0 +1,6 @@
+allowBuilds:
+  '@clerk/shared': false
+  '@parcel/watcher': true
+  '@sentry/cli': false
+  sharp: true
+  unrs-resolver: true

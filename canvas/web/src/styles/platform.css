@@ -1,0 +1,24 @@
+/* Shared visual language with the FrameWeave creation workspace. */
+:root {
+    --studio-lime: #a3e635;
+    --studio-ease: cubic-bezier(.22,1,.36,1);
+    --radius: .75rem;
+    --primary: #a3e635;
+    --primary-foreground: #1a2e05;
+    --accent: #ecfccb;
+    --accent-foreground: #1a2e05;
+    --ring: #84cc16;
+}
+.dark {
+    --primary: #a3e635;
+    --primary-foreground: #1a2e05;
+    --accent: #253419;
+    --accent-foreground: #d9f99d;
+    --ring: #a3e635;
+}
+button, input, select, textarea { transition: border-color .2s var(--studio-ease), box-shadow .2s var(--studio-ease); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.ant-modal-container { border-radius: 1.25rem; }
+@media (prefers-reduced-motion: reduce) {
+    button, input, select, textarea { transition: none; }
+}
