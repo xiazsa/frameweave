@@ -208,8 +208,19 @@ class CloudService:
             account = self.request('GET','users/current/')
             iid = self.config().get('instance_id')
             raw = self.request('GET',f"instances/{iid}/")['instances'] if iid else {}
+            if iid and raw is None:
+                # A missing detail response must not leave stale running/deploying
+                # data available to the controller. Confirm against all pages.
+                self.cache = {'at':time.time(), 'balance':self.number(account.get('credit')), 'raw':{}}
+                raw = next((row for row in self.list_instances()
+                            if str(row.get('id')) == str(iid)), None)
+                if raw is None:
+                    raise RuntimeError(f'绑定的云实例 {iid} 已不在当前账户中，请核对并解除失效绑定')
             if not isinstance(raw,dict):
                 raise RuntimeError('云实例数据格式异常')
+            if iid and str(raw.get('id')) != str(iid):
+                self.cache = {}
+                raise RuntimeError('云实例编号不匹配，已停止更新状态')
             # For prepaid renter accounts, credit is the spendable console balance.
             # balance is a separate accounting field (often zero), not prepaid credit.
             self.cache = {'at':time.time(), 'balance':self.number(account.get('credit')), 'raw':raw}
@@ -421,7 +432,13 @@ class CloudService:
 
     def run(self):
         while not self.stop_event.is_set():
-            if self.lease and not self.lease.poll():
+            try:
+                from .controller_choice import tick as poll_controller
+                eligible = not self.lease or poll_controller(self)
+            except Exception as exc:
+                logging.warning('Controller readiness lookup failed (%s)', type(exc).__name__)
+                eligible = False
+            if not eligible:
                 self.close_tunnel()
                 self.stop_event.wait(5)
                 continue
@@ -445,6 +462,9 @@ def install(app, data, db, admin):
     app.add_exception_handler(CloudControllerUnavailable,unavailable)
     service = CloudService(data,db)
     router = APIRouter(prefix='/api/admin/cloud',dependencies=[Depends(admin)])
+    if service.lease:
+        from .controller_choice import install as install_controller_choice
+        install_controller_choice(router,service,admin,app)
     from .cloud_market import install_market
     from .cloud_deploy import Deployer
     install_market(router,service,admin)

@@ -1,3 +1,4 @@
+import { isSingleImageModel } from "@/lib/platform-image-count";
 import { randomId } from "@/lib/utils";
 import type { AiConfig } from "@/stores/use-config-store";
 import { useConfigStore } from "@/stores/use-config-store";
@@ -186,7 +187,7 @@ export async function waitPlatformJob(id: string, signal?: AbortSignal): Promise
 }
 
 export async function generatePlatformImages(config: AiConfig, prompt: string, references: ReferenceImage[], signal?: AbortSignal, onJobSubmitted?: (id: string) => void) {
-    const count = Number(config.count || 1);
+    const count = isSingleImageModel(config.model || config.imageModel) ? 1 : Number(config.count || 1);
     if (!Number.isInteger(count) || count < 1 || count > 15) throw new Error("生成数量应为 1–15 张");
     const outputs: {id:string;dataUrl:string}[] = [];
     for (let index = 0; index < count; index++) {

@@ -2,15 +2,24 @@
 
 ![映序：把生成组织成创作](docs/images/cover.svg)
 
-将图像与视频生成、任务调度、素材管理和无限画布连接起来的 AIGC 创作平台。由 **xiazsa** 整理和扩展，工作台基于 ViewComfy，画布基于 Infinite Canvas；上游许可及归属见 [NOTICE](NOTICE.md)。
+将图像与视频生成、任务调度、素材管理和无限画布连接起来的 AIGC 创作平台。由 **xiazsa** 整理和扩展，工作台基于 ViewComfy，画布基于 Infinite Canvas。上游许可及归属见 [NOTICE](NOTICE.md)。
 
 > 这是移除生产配置与私人数据后的源码版本。仓库不包含真实作品、账号数据库、服务密钥、模型权重或预配置 GPU 环境。结构说明图与实际运行截图分别标注。
+
+## 2026.12.18 更新
+
+- 工作区整合创作台、作品筛选和下载、开发者中心、实验室与无限画布。个人存储面板显示已用空间和配额。
+- 开发者中心提供个人密钥、模型授权、到期和撤销、用量统计，以及可下载的 OpenAPI 文档和接入示例。
+- 画布中的 Image 2.6 每次限一张。相同账号、模型、提示词、参考图及尺寸的任务在排队或执行期间会被拦截。原请求重试使用同一个请求标识可取回已有任务。
+- 实验室包含两组可离线查看的 SVG 样例。实际重绘需要单独部署模型。生成通道、存储缓存和双节点配置都由部署者提供。
+
+[版本说明与升级注意事项](CHANGELOG.md) · [可选配置](docs/configuration.md) · [生成 API 指南](server/developer_assets/guide.md)
 
 ## 界面与创作案例
 
 ![真实创作台功能区](docs/images/studio-real.png)
 
-实际运行环境的创作台截图，裁去账号与旧品牌栏。展示参考素材、创作描述及模型、比例、清晰度、时长和声音设置；截图反映运行环境，不代表这个源码快照已在所有部署中验证。
+这张截图来自本版本的本机演示环境。数据库为空，未接入 GPU 执行端，界面会显示等待兼容节点就绪。
 
 [查看图文案例](https://xiazsa.github.io/xiazsa-lab/frameweave.html) · [探索完整交互画布](https://xiazsa.github.io/xiazsa-lab/workflow.html)
 
@@ -28,45 +37,45 @@
 
 ![系统架构](docs/images/architecture.svg)
 
-浏览器通过 Next.js 访问 FastAPI，Worker 主动连接平台并对接 ComfyUI。API 保存任务状态与媒体索引；画布前端由 API 提供静态资源，经工作台的同源路径访问。
+浏览器通过 Next.js 访问 FastAPI，Worker 主动连接平台并对接 ComfyUI。API 保存任务状态与媒体索引。画布前端由 API 提供静态资源，经工作台的同源路径访问。
 
 ## 本机启动
 
-建议使用 Python 3.12、Node.js 22 和 npm。以下为 PowerShell 示例，命令从仓库根目录执行。首次安装需要联网下载依赖；不下载模型，不调用付费生成。
+建议使用 Python 3.12、Node.js 24 和 npm 11。以下 PowerShell 命令从仓库根目录执行。首次安装需要联网下载依赖。启动工作台无需模型或付费密钥。
 
 ### 1. API 与管理员
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 python -m server.bootstrap
 python run.py
 ```
 
-初始化会交互式要求管理员密码，无共享默认密码；已有账号时拒绝再次初始化。API 默认仅监听 `127.0.0.1:8091`，数据默认写入 `data/`。`.env.example` 是变量清单，程序不会自动读取根目录 `.env`，请在进程环境中设置变量。
+初始化会交互式要求管理员密码，无共享默认密码。已有账号时拒绝再次初始化。API 默认仅监听 `127.0.0.1:8091`，数据默认写入 `data/`。`.env.example` 是变量清单，程序不会自动读取根目录 `.env`，请在进程环境中设置变量。
 
 ### 2. 构建画布
 
-另开终端：
+在另一个终端从仓库根目录执行下列命令。
 
 ```powershell
 cd canvas/web
-npm ci
+npm ci --ignore-scripts
 $env:VITE_BASE='/api/lan/canvas-app/'
 $env:VITE_PLATFORM_API='/api/lan'
 npm run build
 ```
 
-产物位于 `canvas/web/dist`，API 会从此目录提供画布。没有构建产物时，画布入口不可用。此公开版本的画布构建与完整生成链路仍需在新环境验收。
+产物位于 `canvas/web/dist`，API 会从此目录提供画布。没有构建产物时，画布入口不可用。画布子目录内的 npm 配置兼容现有的组件对等依赖，只作用于该子项目。
 
 ### 3. 工作台
 
-另开终端，从仓库根目录执行：
+在另一个终端从仓库根目录构建工作台。
 
 ```powershell
 cd web
-npm ci
+npm ci --ignore-scripts
 $env:COMFYLAN_BACKEND_URL='http://127.0.0.1:8091'
 $env:NEXT_PUBLIC_USER_MANAGEMENT='false'
 npm run build -- --webpack
@@ -89,17 +98,29 @@ python -m worker.agent --config worker/config.json
 
 ## 部署与边界
 
-- 本仓库优先提供独立源码与配置入口，**不是完整预装的一键云 GPU 镜像**。
-- 云 GPU 自动部署还依赖独立运行包、模型清单和引导脚本；私人环境的 `data/cloud-deploy` 未随仓库发布。缺少这些输入时预检应阻止租用，不能宣称已具备开箱即用的云部署能力。
-- 画布助手、订阅执行端及供应商接入需要额外配置；未配置的能力不可用。仓库未包含任何个人登录会话。
-- Windows 默认通过 DPAPI 保存服务凭据。Linux 部署需设置 `COMFYLAN_CLUSTER_KEY_FILE` 指向部署者自己的 Fernet 密钥文件；密钥必须放在源码目录之外。
+- 本仓库优先提供独立源码与配置入口，使用 GPU 需自行准备运行环境。
+- 云 GPU 自动部署还依赖独立运行包、模型清单和引导脚本。部署所需的 `data/cloud-deploy` 未随仓库发布。缺少这些输入时预检应阻止租用，不能宣称已具备开箱即用的云部署能力。
+- 画布助手、订阅执行端及供应商接入需要额外配置。未配置的能力不可用。仓库未包含任何个人登录会话。
+- Windows 默认通过 DPAPI 保存服务凭据。Linux 部署需设置 `COMFYLAN_CLUSTER_KEY_FILE` 指向部署者自己的 Fernet 密钥文件。密钥必须放在源码目录之外。
 - SQLite 为默认存储。PostgreSQL / HA 属于高级部署路径，需独立完成数据库、仲裁与故障切换配置和验收。
 - 对公网部署前应配置 HTTPS、访问控制、备份及适用的域名手续。静态作品集与此生成平台是两个独立项目。
 
-## 验证记录
+## 验证
 
-工作台已完成 TypeScript 检查与 Webpack 生产构建；ESLint 0 errors、6 条现有 warnings。API 模块曾在隔离数据目录导入验证。公开版本尚未完成全新依赖安装、画布生产构建、GPU 生成和云租用的端到端验收，不将静态检查等同于生成能力验证。
+在独立 Python 环境中运行以下离线测试。测试会创建一个临时数据库和随机账号凭据，不调用实际生成服务。
+
+~~~powershell
+python -m pytest -q tests
+cd canvas/web
+node --experimental-strip-types --test scripts/test-image-count.mjs
+npm run typecheck
+cd ../../web
+npm run lint
+node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json
+~~~
+
+本版在 Windows 上验证了 SQLite 初始化、账号权限、图片上传、并发去重、开发者密钥的签发与撤销、画布版本冲突及实验室样例。两套前端均完成生产构建，浏览器使用临时账号验证了工作区和各页面跳转。工作台上游组件仍有 ESLint 警告，画布构建会提示较大的分块。真实 GPU 推理、计费接口、云租用、独立无痕进程和双机故障切换需在实际部署中另行验证。
 
 ## 许可
 
-保留 ViewComfy 的 [AGPL-3.0](LICENSE) 及 Infinite Canvas 的 [MIT](canvas/LICENSE)。第三方依赖各自遵循原有许可。项目更名不改变上游归属；具体见 [NOTICE](NOTICE.md)。
+保留 ViewComfy 的 [AGPL-3.0](LICENSE) 及 Infinite Canvas 的 [MIT](canvas/LICENSE)。第三方依赖各自遵循原有许可。项目更名不改变上游归属。具体见 [NOTICE](NOTICE.md)。

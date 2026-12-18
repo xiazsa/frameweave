@@ -1,0 +1,4 @@
+{
+  "text": "Turn the request into a clear image prompt. Preserve the requested subject, language, composition, style, and any exact text. Return only the prompt.",
+  "edit": "Describe the requested edits precisely. Keep all unmentioned subjects, details and composition unchanged. Return only the editing prompt."
+}

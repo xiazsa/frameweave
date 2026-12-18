@@ -7,6 +7,7 @@ their durable intent/reconciliation records and are never retried here.
 import hashlib
 import logging
 import os
+import socket
 import threading
 
 
@@ -18,6 +19,7 @@ class CloudLease:
     def __init__(self):
         self.connection = None
         self.owned = False
+        self.wait_for_preferred = False
         self.failure = 'uninitialized'
         self.lock = threading.RLock()
         schema = os.environ.get('COMFYLAN_DB_SCHEMA','public')
@@ -34,9 +36,12 @@ class CloudLease:
         import psycopg
         with self.lock:
             try:
+                if self.wait_for_preferred:
+                    self.failure = 'other_controller'
+                    return False
                 if not self.connection:
                     self.connection = psycopg.connect(os.environ['COMFYLAN_DATABASE_URL'], autocommit=True,
-                        connect_timeout=3,target_session_attrs='read-write',
+                        application_name='frameweave-controller/'+socket.gethostname().upper(),connect_timeout=3,target_session_attrs='read-write',
                         keepalives=1,keepalives_idle=5,keepalives_interval=3,keepalives_count=3,
                         options='-c statement_timeout=3000')
                     self.owned = self.connection.execute('SELECT pg_try_advisory_lock(%s)',(self.key,)).fetchone()[0]

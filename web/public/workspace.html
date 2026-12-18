@@ -1,0 +1,268 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FrameWeave · 创作平台</title><link id="frameweave-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20width%3D%2240%22%20height%3D%2240%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%23175748%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M10%2029V11H30M18%2029V19H30%22%20stroke%3D%22%23e1ffcb%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E" data-dark="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20width%3D%2240%22%20height%3D%2240%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%23175748%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M10%2029V11H30M18%2029V19H30%22%20stroke%3D%22%23e1ffcb%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"><style id="frameweave-brand">:root{--frameweave-icon-light:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20width%3D%2240%22%20height%3D%2240%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%23175748%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M10%2029V11H30M18%2029V19H30%22%20stroke%3D%22%23e1ffcb%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");--frameweave-icon-dark:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20width%3D%2240%22%20height%3D%2240%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%23175748%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M10%2029V11H30M18%2029V19H30%22%20stroke%3D%22%23e1ffcb%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");--frameweave-word-light:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20188%2040%22%20width%3D%22188%22%20height%3D%2240%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%23175748%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M10%2029V11H30M18%2029V19H30%22%20stroke%3D%22%23e1ffcb%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ctext%20x%3D%2248%22%20y%3D%2229%22%20fill%3D%22%23172436%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-weight%3D%22700%22%20font-size%3D%2222%22%3EFrameWeave%3C%2Ftext%3E%3C%2Fsvg%3E");--frameweave-word-dark:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20188%2040%22%20width%3D%22188%22%20height%3D%2240%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%23175748%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M10%2029V11H30M18%2029V19H30%22%20stroke%3D%22%23e1ffcb%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ctext%20x%3D%2248%22%20y%3D%2229%22%20fill%3D%22%23f1f5f9%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-weight%3D%22700%22%20font-size%3D%2222%22%3EFrameWeave%3C%2Ftext%3E%3C%2Fsvg%3E");--brand-icon:var(--frameweave-icon-light);--brand-word:var(--frameweave-word-light)}:root:is(.dark,[data-theme=dark]){--brand-icon:var(--frameweave-icon-dark);--brand-word:var(--frameweave-word-dark)}.frameweave-symbol,.frameweave-name{display:inline-block;flex:none;background:var(--brand-icon) center/contain no-repeat;width:32px;height:32px}.frameweave-name{background-image:var(--brand-word);width:112px;height:20px}#toggle{padding:0 6px;gap:10px}#toggle .frameweave-name{display:none}body.open #toggle .frameweave-name{display:inline-block}</style><script>(()=>{const root=document.documentElement,icon=document.getElementById('frameweave-favicon'),light=icon.href;const update=()=>{icon.href=root.dataset.theme==='dark'||root.classList.contains('dark')?icon.dataset.dark:light};new MutationObserver(update).observe(root,{attributes:true,attributeFilter:['data-theme','class']});update()})();</script><style>
+*{box-sizing:border-box}body{margin:0;--rail:56px;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:#202020;background:#fafafa}body.open{--rail:210px}aside{position:fixed;inset:0 auto 0 0;width:var(--rail);border-right:1px solid #dededc;display:flex;flex-direction:column;gap:4px;background:#f8f8f7;padding:7px 5px;z-index:2;transition:width .16s}nav{overflow:auto;scrollbar-width:none}button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}aside button{width:100%;height:44px;border-radius:10px;display:flex;align-items:center;gap:13px;text-align:left;padding:0 12px;overflow:hidden;white-space:nowrap}aside svg{width:20px;height:20px;flex:none;stroke-width:1.6}aside span{display:none}body.open aside span{display:inline}.brand{font-weight:650}.current,aside button:hover{background:#e9e9e7}.end{margin-top:auto}.end button{font-size:12px;color:#555}.stage{position:fixed;inset:0 0 0 var(--rail);transition:left .16s}.stage iframe{width:100%;height:100%;border:0;background:white;display:block}.stage [hidden],button[hidden],nav[hidden]{display:none}.cover{display:none}button:focus-visible{outline:2px solid #777;outline-offset:-3px}dialog{max-width:min(380px,90vw);border:1px solid #ddd;border-radius:17px;padding:24px}dialog::backdrop{background:#0004}dialog button{border-radius:20px;background:#222;color:white;padding:7px 19px}.error{position:fixed;bottom:15px;left:calc(var(--rail) + 15px);background:#222;color:white;border-radius:12px;padding:10px 15px}.error:empty{display:none}@media(max-width:700px){body.open{--rail:56px}body.open aside{width:210px}body.open .cover{display:block;position:fixed;inset:0;background:#0003;z-index:1}}
+.connection{height:28px;display:flex;align-items:center;justify-content:center;gap:10px;background:#f6f6f4;border-bottom:1px solid #e6e6e4;font-size:11px;color:#595955;letter-spacing:.02em}.stage iframe{height:100%}@media(max-width:700px){.stage{transition:none}}@media(prefers-reduced-motion:reduce){aside,.stage{transition:none}}#account{padding:0 6px;gap:11px}#account b{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:#d9f99d;color:#222;font-size:14px}#account span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}nav hr{border:0;border-top:1px solid #dededc;margin:9px 7px}.dark body,.dark .stage,.dark .stage iframe{background:#191919;color:#eee}.dark body>aside,.dark .connection{background:#202020;color:#ddd;border-color:#373737}.dark aside button:hover,.dark .current{background:#353535}.dark nav hr{border-color:#414141}.dark .end button{color:#ccc}::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}::view-transition-new(root){z-index:2}
+:root{--frameweave-pick-bg:#e9e9e7;--frameweave-pick-ink:#202020;--frameweave-active-bg:#252525;--frameweave-active-ink:#fff}
+:root.dark,:root[data-theme=dark]{--frameweave-pick-bg:#494949;--frameweave-pick-ink:#fff;--frameweave-active-bg:#e8e8e6;--frameweave-active-ink:#171717}
+:is(nav button.current,nav button[aria-current=page],[role=tab][aria-selected=true],[role=menuitem]:is(:focus,:hover,[data-highlighted]),[data-account-popup] [role=menuitem]:is(:focus,:hover,[data-highlighted])){background:var(--frameweave-pick-bg)!important;color:var(--frameweave-pick-ink)!important}
+:is([role=tab][aria-selected=true],[aria-label="创作模式"] button[aria-selected=true]){background:var(--frameweave-active-bg)!important;color:var(--frameweave-active-ink)!important}
+:is(nav button.current,[role=tab][aria-selected=true],[role=menuitem]:is(:focus,:hover,[data-highlighted])) :is(span,small,svg){color:inherit!important}
+</style><body><aside><button id="toggle" aria-label="展开侧栏" title="展开侧栏"></button><nav hidden></nav><div class="end"><button hidden id="account" aria-label="个人菜单" aria-haspopup="menu"><b></b><span></span></button></div></aside><button class="cover" aria-label="关闭侧栏"></button><div class="stage"><iframe id="studio" title="FrameWeave 创作平台" src="/studio?workspace=inner" allow="clipboard-read; clipboard-write; microphone; fullscreen" allowfullscreen></iframe><iframe hidden id="extra" title="平台工具" allow="clipboard-read; clipboard-write; microphone; fullscreen" allowfullscreen></iframe></div><div role="status" class="error"></div><script id="frameweave-draft-recovery">
+(()=>{
+ const frame=document.getElementById('studio');
+ let attempted=false;
+ function recover(key){
+  const raw=localStorage.getItem(key);
+  let d;
+  try{d=JSON.parse(raw)}catch{return false}
+  const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  if(!obj(d))return false;
+  let changed=false;
+  if('prompt' in d&&typeof d.prompt!=='string'){d.prompt=String(d.prompt??'');changed=true}
+  if('roles' in d&&!obj(d.roles)){d.roles={};changed=true}
+  for(const kind of ['images','videos','audios']){
+   if(!(kind in d))continue;
+   const a=d[kind];
+   if(!Array.isArray(a)){d[kind]=[];changed=true;continue}
+   const good=a.filter(x=>obj(x)&&typeof x.id==='string'&&x.id&&(kind==='images'||(obj(x.metadata)&&typeof x.metadata.name==='string'&&Number.isFinite(x.metadata.seconds)&&Number.isFinite(x.metadata.clip_start))));
+   if(good.length!==a.length){d[kind]=good;changed=true}
+  }
+  if(!changed||localStorage.getItem(key)!==raw)return false;
+  const copy='frameweave:backup:'+Date.now()+':'+key;
+  localStorage.setItem(copy,raw);
+  if(localStorage.getItem(copy)!==raw||localStorage.getItem(key)!==raw)return false;
+  localStorage.setItem(key,JSON.stringify(d));
+  return true;
+ }
+ async function check(){
+  const doc=frame.contentDocument;
+  if(attempted||!doc?.body||!/^Application error:\s*a client-side exception/i.test(doc.body.innerText.trim()))return;
+  attempted=true;
+  try{
+   const r=await fetch('/api/lan/me',{cache:'no-store'});
+   if(!r.ok)return;
+   const {id}=await r.json();
+   if(!id||typeof id!=='string'||frame.contentDocument!==doc)return;
+   const prefix='frameweave:studio:v2:'+id+':';
+   let fixed=false;
+   for(const key of Object.keys(localStorage))if(key.startsWith(prefix)&&recover(key))fixed=true;
+   if(fixed&&frame.contentDocument===doc){
+    frame.contentWindow.location.reload();
+    const msg=document.querySelector('.error');
+    msg.textContent='已备份并修复异常草稿，请核对参考素材后再提交。';
+    setTimeout(()=>{if(msg.textContent.startsWith('已备份'))msg.textContent=''},12000);
+   }
+  }catch(e){console.warn('Draft recovery skipped',e.name)}
+ }
+ frame.addEventListener('load',()=>{
+  if(attempted)return;
+  let count=0;
+  const timer=setInterval(()=>{if(attempted||++count>=30)clearInterval(timer);else check()},500)
+ });
+})();
+</script><script type="text/plain" id="composer-skin">
+.studio-shell [role="tablist"][aria-label="创作模式"] button[role="tab"][aria-selected="true"],
+.studio-shell [role="tablist"][aria-label="创作模式"] button[role="tab"][aria-selected="true"]>.studio-selection{
+ background:var(--frameweave-active-bg)!important;color:var(--frameweave-active-ink)!important
+}
+.studio-shell [role="tablist"][aria-label="创作模式"] button[role="tab"][aria-selected="true"]>:is(span,svg){
+ color:var(--frameweave-active-ink)!important
+}
+html:not(.dark) .studio-shell>div.min-h-screen{background:#fafafa!important}
+html:not(.dark) .studio-shell div.grid:has(>section textarea)>:is(section,aside){background:#fff!important;border:1px solid #dedede!important}
+html:not(.dark) .studio-shell textarea[id^="prompt-"]{background:#f7f7f6!important;border-color:#dedede!important}
+/* Anchor the account popup to the sidebar edge of the studio viewport. */
+[data-radix-popper-content-wrapper]:has([role="menu"][aria-labelledby]:not([role="menu"] [role="menu"])):has([data-account-popup]){
+ position:fixed!important;top:auto!important;bottom:8px!important;left:3px!important;right:auto!important;transform:none!important;z-index:100!important
+}
+[data-account-popup]{width:230px!important;max-width:calc(100vw - 10px)!important;max-height:calc(100dvh - 18px)!important;overflow:auto;background:white!important;color:#171717!important;border:1px solid #dfdfdd!important;border-radius:17px!important;box-shadow:0 5px 17px #00000012!important;padding:6px 8px!important;animation:none!important}
+[data-account-popup]>div:first-child{padding:9px 12px!important;min-height:53px;gap:9px!important}
+[data-account-popup]>div:first-child>span{height:24px!important;width:24px!important;font-size:12px}
+[data-account-popup]>div:first-child:after{content:"›";margin-left:auto;color:#999;font-size:18px}
+[data-account-popup] [role="menuitem"]{min-height:36px!important;padding:8px 12px!important;gap:10px!important;border-radius:8px!important;color:#171717!important;font-size:14px}
+[data-account-popup] [role="menuitem"]:focus{background:#f3f3f2!important}
+[data-account-popup] [role="menuitem"] svg{width:17px;height:17px;color:#202020}
+[data-account-popup] [role="separator"]{margin:5px 9px!important;background:#e4e4e3!important}
+header:has(.studio-nav-item) button[aria-label="打开个人菜单"]{position:fixed!important;bottom:12px!important;left:2px!important;right:auto!important;top:auto!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;opacity:0!important;pointer-events:none!important}
+header:has(.studio-nav-item):not(:has(a[download])):not(:has([role="timer"])){min-height:0!important;padding:0!important}
+
+main:has([aria-label="创作模式"]){max-width:1344px!important;padding:clamp(18px,3vw,44px) clamp(12px,3vw,48px) 22px!important;margin-inline:auto}
+main:has([aria-label="创作模式"]) h1{font-size:clamp(23px,2.4vw,32px);letter-spacing:-.045em}
+main:has([aria-label="创作模式"]) h1+p{display:none}
+[aria-label="创作模式"]{width:fit-content;max-width:100%;border:none!important;background:transparent!important;gap:4px!important;padding:4px 0!important;margin:14px 0 20px!important}
+[aria-label="创作模式"] button{border-radius:22px!important;padding-inline:15px!important;white-space:nowrap}
+[aria-label="创作模式"] button[aria-selected=true]{background:#252525!important;color:white!important}
+div.flex.flex-col:has(>div.grid>section textarea){height:auto!important;min-height:0!important;overflow:visible!important;border:0!important;box-shadow:none!important;background:transparent!important}
+div.grid:has(>section textarea)>section,div.grid:has(>section textarea)>aside{border:1px solid var(--border,#dedede)!important;background:var(--background,white)!important;border-radius:20px;padding:clamp(16px,2vw,28px)!important}
+section textarea[id^="prompt-"]{border-radius:14px!important;font-size:15px;line-height:1.7}
+aside:has([aria-label="生成模型"]) select{border-radius:10px;min-height:37px}
+button.studio-primary{border-radius:24px!important;background:#202020!important;color:white!important}
+@media(min-width:1024px){div.grid:has(>section textarea){grid-template-columns:minmax(0,1fr) minmax(275px,30%)!important;align-items:start;gap:20px}div.grid:has(>section textarea)>section{min-height:380px}div.grid:has(>section textarea)+div.sticky{margin-top:16px;border:1px solid var(--border,#ddd);border-radius:18px}}
+@media(max-width:700px){[aria-label="创作模式"]{width:100%;gap:1px!important}[aria-label="创作模式"] button{padding-inline:10px!important}main:has([aria-label="创作模式"]){padding:16px 10px 75px!important}}
+</script><script>
+const icons={"Info":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-info\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"M12 16v-4\"></path><path d=\"M12 8h.01\"></path></svg>","PanelLeft":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-panel-left\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M9 3v18\"></path></svg>","SquarePen":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-square-pen\" aria-hidden=\"true\"><path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"></path><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"></path></svg>","Images":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-images\" aria-hidden=\"true\"><path d=\"m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16\"></path><path d=\"M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2\"></path><circle cx=\"13\" cy=\"7\" r=\"1\" fill=\"currentColor\"></circle><rect x=\"8\" y=\"2\" width=\"14\" height=\"14\" rx=\"2\"></rect></svg>","ListChecks":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-list-checks\" aria-hidden=\"true\"><path d=\"M13 5h8\"></path><path d=\"M13 12h8\"></path><path d=\"M13 19h8\"></path><path d=\"m3 17 2 2 4-4\"></path><path d=\"m3 7 2 2 4-4\"></path></svg>","PanelsTopLeft":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-panels-top-left\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M3 9h18\"></path><path d=\"M9 21V9\"></path></svg>","AudioLines":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-audio-lines\" aria-hidden=\"true\"><path d=\"M2 10v3\"></path><path d=\"M6 6v11\"></path><path d=\"M10 3v18\"></path><path d=\"M14 8v7\"></path><path d=\"M18 5v13\"></path><path d=\"M22 10v3\"></path></svg>","CodeXml":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-code-xml\" aria-hidden=\"true\"><path d=\"m18 16 4-4-4-4\"></path><path d=\"m6 8-4 4 4 4\"></path><path d=\"m14.5 4-5 16\"></path></svg>","LayoutGrid":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-layout-grid\" aria-hidden=\"true\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"></rect><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"></rect><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"></rect><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"></rect></svg>"},$=s=>document.querySelector(s),studio=$('#studio'),extra=$('#extra'),nav=$('nav'),toggle=$('#toggle');
+icons.Flask='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6m-5 0v6l-6 10a1.4 1.4 0 0 0 1.3 2h13.4a1.4 1.4 0 0 0 1.3-2L14 9V3M7.5 15h9"/></svg>';
+const entries=[['create','创作台','SquarePen'],['history','我的作品','Images'],['dev','开发者中心','CodeXml'],['lab','FrameWeave实验室','Flask'],['canvas','无限画布','PanelsTopLeft'],['admin','管理后台','LayoutGrid']];
+const paths={lab:'/api/lan/lab',dev:'/api/lan/developer',voice:'/api/lan/voice/setup',canvas:'/api/lan/canvas-app/canvas'};
+let selected='create',requestedTasks=false,open=localStorage.frameweaveRail==='open',menuKey='',timer;
+function rail(){document.body.classList.toggle('open',open);toggle.innerHTML='<i class="frameweave-symbol" aria-hidden="true"></i><i class="frameweave-name" role="img" aria-label="FrameWeave"></i>';toggle.title=toggle.ariaLabel=open?'收起侧栏':'展开侧栏';toggle.setAttribute('aria-expanded',String(open))}
+toggle.onclick=()=>{open=!open;localStorage.frameweaveRail=open?'open':'closed';rail()};$('.cover').onclick=()=>toggle.click();rail();
+
+function notice(msg){$('.error').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('.error').textContent='',3500)}
+function doc(frame){try{return frame.contentDocument}catch{return null}}
+function tabs(){return [...(doc(studio)?.querySelectorAll('button.studio-nav-item')||[])]}
+function select(id){selected=id;for(let b of nav.querySelectorAll("button")){b.classList.toggle('current',b.dataset.id===id);b.setAttribute('aria-current',b.dataset.id===id?'page':'false')}}
+function studioTab(n){let b=tabs().find(b=>b.textContent.trim()===n);if(b)b.click();return !!b}
+function switchTo(id){
+ if(innerWidth<701&&open)toggle.click();requestedTasks=false;
+ if(paths[id]){extra.hidden=false;studio.hidden=true;if(extra.getAttribute('src')!==paths[id])extra.src=paths[id];select(id);return}
+ extra.hidden=true;studio.hidden=false;
+ const d=doc(studio);if(!d)return;
+ const cancel=d.querySelector('[role="dialog"] button[aria-label="Close"],[role="dialog"] button[aria-label="关闭"]');
+ if(cancel)cancel.click();
+ if(id==='tasks'){studioTab('创作台');requestedTasks=true;setTimeout(sync,70)}
+ else studioTab(entries.find(e=>e[0]===id)[1]);select(id)
+}
+function showImage26Reminder(state) {
+  if (!state.notice || !state.account || state.muted) return null;
+  const panel = document.createElement('dialog');
+  panel.id = 'frameweave-image26-reminder';
+  panel.setAttribute('aria-labelledby','frameweave-image26-title');
+  const styles = document.createElement('style');
+  styles.textContent = '#frameweave-image26-reminder{box-sizing:border-box;position:fixed;inset:0;margin:auto;max-width:min(480px,calc(100vw - 28px));max-height:90vh;padding:26px 26px 22px;overflow:auto;background:#151b24;color:#e7edf5;border:1px solid #354254;border-radius:18px;box-shadow:0 22px 80px #0006;font:15px/1.7 system-ui,"Microsoft YaHei",sans-serif;text-align:left;color-scheme:dark}#frameweave-image26-reminder::backdrop{background:#0b101bb0}#frameweave-image26-reminder h2{font-size:21px;font-weight:650;line-height:1.5;margin:7px 0 15px;color:#fff}#frameweave-image26-reminder small{font-size:13px;color:#93c5fd}#frameweave-image26-reminder p{font-size:15px;line-height:1.75;margin:12px 0;color:#d1dae6}#frameweave-image26-reminder button{display:block;cursor:pointer;margin:20px 0 0 auto;border:0;border-radius:9px;background:#b9d8ff;color:#10213c;font:600 15px system-ui;padding:10px 22px}#frameweave-image26-reminder button:focus-visible{outline:2px solid white;outline-offset:3px}#frameweave-image26-reminder [role=status]{font-size:13px;color:#ffcd91}';
+  panel.append(styles);
+  function add(tag, content) {
+    const node = document.createElement(tag);
+    node.textContent = content;
+    panel.append(node);
+    return node;
+  }
+  add('small','FrameWeave · 账号提醒');
+  add('h2',state.notice.title).id = 'frameweave-image26-title';
+  state.notice.paragraphs.forEach(p=>add('p',p));
+  const feedback = add('div','');
+  feedback.setAttribute('role','status');
+  const ok = add('button','知道了');
+  ok.type='button';
+  ok.addEventListener('click',async()=>{
+    if (ok.disabled) return;
+    ok.disabled=true;
+    feedback.textContent='';
+    try {
+      const res=await fetch('/api/lan/account/notices/image26-single?account='+encodeURIComponent(state.account),
+        {method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)});
+      if (res.ok || res.status===401 || res.status===409) {panel.close();return}
+      throw Error();
+    } catch {
+      feedback.textContent='暂时无法保存已读状态，请重试或按 Esc 关闭。';
+      ok.disabled=false;
+    }
+  });
+  panel.addEventListener('close',()=>panel.remove(),{once:true});
+  document.body.append(panel);
+  panel.showModal();
+  return panel;
+}
+
+let imageReminder=null;
+let noteAccount=null,identityAttempt=0,accountEpoch=0;
+async function considerNotice(logged){
+ if(!logged){if(identityAttempt||noteAccount){accountEpoch++;identityAttempt=0;noteAccount=null;if(imageReminder?.open)imageReminder.close();imageReminder=null}return}
+ if(noteAccount||Date.now()<identityAttempt)return;
+ const epoch=accountEpoch;identityAttempt=Date.now()+15000;
+ try{
+  const response=await fetch('/api/lan/account/notices/image26-single',{credentials:'same-origin',cache:'no-store'});
+  if(!response.ok)return;
+  const state=await response.json(),account=state.account;
+  if(epoch!==accountEpoch||!account)return;
+  noteAccount=account;
+  if(state.notice&&!state.muted)imageReminder=showImage26Reminder(state);
+ }catch{}
+}
+
+function sync(){
+ const d=doc(studio);if(!d)return;
+ const buttons=tabs(),logged=buttons.length>0;
+ void considerNotice(logged);
+ const acct=$('#account'),trigger=d.querySelector('button[aria-label="打开个人菜单"]');
+ acct.hidden=!logged||!trigger;
+ if(!acct.hidden){
+  const name=trigger.querySelector('span:nth-child(2)')?.textContent.trim()||trigger.textContent.trim();
+  acct.firstElementChild.textContent=Array.from(name)[0]||'我';acct.lastElementChild.textContent=name;acct.title=name+' · 个人菜单';
+  acct.setAttribute('aria-expanded',trigger.getAttribute('aria-expanded')||'false');
+  acct.onclick=()=>{if(innerWidth<701&&open)toggle.click();if(studio.hidden){studio.hidden=false;extra.hidden=true}trigger.focus();trigger.dispatchEvent(new studio.contentWindow.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}))};
+ }
+ if(!logged){nav.hidden=true;menuKey='';return}
+ nav.hidden=false;
+ const admin=buttons.some(b=>b.textContent.trim()==='管理后台'),canvas=!!d.querySelector('[aria-label="切换到无限画布"]');
+ const key=admin+':'+canvas;
+ if(key!==menuKey){menuKey=key;nav.replaceChildren();let lower=false;for(const [id,label,i] of entries){if((['admin','voice'].includes(id)&&!admin)||(id==='canvas'&&!canvas))continue;if(!lower&&(id==='canvas'||id==='admin')){nav.append(document.createElement('hr'));lower=true}let b=document.createElement('button');b.title=b.ariaLabel=label;b.dataset.id=id;b.innerHTML=icons[i]+'<span>'+label+'</span>';b.onclick=()=>switchTo(id);nav.append(b)}select(selected)}
+ if(requestedTasks){let b=[...d.querySelectorAll('main button')].find(b=>/我的任务/.test([b.textContent,b.title,b.ariaLabel].join(' ')));if(b){requestedTasks=false;b.click();select('tasks')}}
+ if(!studio.hidden&&!requestedTasks){const name=d.querySelector('iframe[title="我的作品"]')?'history':d.querySelector('main button[aria-label="开发者中心"],main a[aria-label="开发者中心"]')?'admin':d.querySelector('[role="dialog"]')&&selected==='tasks'?'tasks':'create';if(name!==selected)select(name)}
+}
+function attach(){const d=doc(studio);if(!d)return;
+ if(!d.__profileObserver){const tag=()=>{const btn=d.querySelector('[aria-label="打开个人菜单"]');const menu=btn&&d.getElementById(btn.getAttribute('aria-controls'));if(menu)menu.setAttribute('data-account-popup','')};d.__profileObserver=new MutationObserver(tag);d.__profileObserver.observe(d.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-controls']});tag()}
+ if(!d.querySelector('#local-shell-style')){let s=d.createElement('style');s.id='local-shell-style';let brandStyle=d.createElement('style');brandStyle.textContent=document.getElementById('frameweave-brand').textContent+'.bg-stone-900:has(h1)>span:first-child,form:has(input[autocomplete=username])>p:last-child{display:block;width:144px;height:26px;font-size:0;background:var(--frameweave-word-dark) left center/contain no-repeat}form:has(input[autocomplete=username])>p:last-child{width:100px;height:18px;background-image:var(--brand-word)}form:has(input[autocomplete=username])>svg:first-child{visibility:hidden}form:has(input[autocomplete=username]){position:relative}form:has(input[autocomplete=username])::before{content:"";position:absolute;width:40px;height:40px;background:var(--brand-icon) center/contain no-repeat}';d.head.append(brandStyle);s.textContent='header:has(.studio-nav-item) nav,header:has(.studio-nav-item)>div:first-child{display:none!important}header:has(.studio-nav-item){min-height:44px!important;height:auto!important;padding:4px 20px!important;justify-content:flex-end!important;border:0!important}header:has(.studio-nav-item)>div:last-child{margin-left:auto!important}main:has(iframe[title="我的作品"]){max-width:none!important;padding:4px clamp(8px,3vw,44px)!important}iframe[title="我的作品"]{height:calc(100dvh - 59px)!important}';s.textContent+=' .frameweave-appearance{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;padding:10px 0;font-weight:500}.frameweave-appearance select{border:1px solid currentColor;background:transparent;border-radius:8px;padding:5px 12px}.dark [data-account-popup],.dark [data-account-popup] [role=menuitem]{background:#272727!important;color:#eee!important}.dark [data-account-popup] svg{color:#eee!important}.dark div.grid:has(>section textarea)>:is(section,aside){background:#202020!important;border:1px solid #404040!important}.dark .studio-shell>div.min-h-screen{background:#181818;background-image:none}.dark div.grid:has(>section textarea)+div.sticky{background:#202020!important}';s.textContent+=document.getElementById("composer-skin").textContent;s.textContent+="\n:root{--frameweave-pick-bg:#e9e9e7;--frameweave-pick-ink:#202020;--frameweave-active-bg:#252525;--frameweave-active-ink:#fff}\n:root.dark,:root[data-theme=dark]{--frameweave-pick-bg:#494949;--frameweave-pick-ink:#fff;--frameweave-active-bg:#e8e8e6;--frameweave-active-ink:#171717}\n:is(nav button.current,nav button[aria-current=page],[role=tab][aria-selected=true],[role=menuitem]:is(:focus,:hover,[data-highlighted]),[data-account-popup] [role=menuitem]:is(:focus,:hover,[data-highlighted])){background:var(--frameweave-pick-bg)!important;color:var(--frameweave-pick-ink)!important}\n:is([role=tab][aria-selected=true],[aria-label=\"创作模式\"] button[aria-selected=true]){background:var(--frameweave-active-bg)!important;color:var(--frameweave-active-ink)!important}\n:is(nav button.current,[role=tab][aria-selected=true],[role=menuitem]:is(:focus,:hover,[data-highlighted])) :is(span,small,svg){color:inherit!important}\n";d.head.append(s)}
+ settingsTheme(d);sync()
+}
+// Apply the preview's scroll styling to each platform document, including newly loaded frames.
+
+const themeKey='frameweave-theme';
+let appearance=localStorage.getItem(themeKey)==='dark'?'dark':'light';
+function rememberTheme(){
+ localStorage.setItem(themeKey,appearance);
+ localStorage.setItem('theme',appearance);
+ let store={};try{store=JSON.parse(localStorage.getItem('frameweave:theme_store')||'{}')||{}}catch{}
+ store.state={...store.state,theme:appearance};localStorage.setItem('frameweave:theme_store',JSON.stringify(store));const actual='frameweave:canvas:theme_store';let canvas={};try{canvas=JSON.parse(localStorage.getItem(actual)||'{}')||{}}catch{}canvas.state={...canvas.state,theme:appearance};localStorage.setItem(actual,JSON.stringify(canvas));
+}
+function paintTheme(d){
+ if(!d?.documentElement)return;
+ const root=d.documentElement;
+ root.classList.toggle('dark',appearance==='dark');root.dataset.theme=appearance;root.style.colorScheme=appearance;
+ const select=d.getElementById('frameweave-personal-theme');if(select)select.value=appearance;
+}
+function paintTree(d){
+ paintTheme(d);for(const f of d.querySelectorAll('iframe')){try{if(f.contentDocument)paintTree(f.contentDocument)}catch{}}
+}
+function settingsTheme(d){
+ const settings=[...d.querySelectorAll('[role="dialog"]')].find(el=>[...el.querySelectorAll('h2')].some(h=>h.textContent.trim()==='个人设置'));
+ if(!settings||settings.querySelector('#frameweave-personal-theme'))return;
+ const tabs=settings.querySelector('[role="tablist"]');if(!tabs)return;
+ const row=d.createElement('label');row.className='frameweave-appearance';row.append('外观主题');
+ const select=d.createElement('select');select.id='frameweave-personal-theme';
+ for(const [id,label] of [['light','浅色'],['dark','深色']]){const option=d.createElement('option');option.value=id;option.textContent=label;select.append(option)}
+ select.value=appearance;select.onchange=()=>{
+  const mode=select.value,box=select.getBoundingClientRect(),frame=studio.getBoundingClientRect();
+  const x=frame.left+box.left+box.width/2,y=frame.top+box.top+box.height/2;
+  const radius=Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)));
+  const apply=()=>{appearance=mode;rememberTheme();paintTree(document)};
+  if(!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return}
+  const transition=document.startViewTransition(apply);
+  transition.ready.then(()=>document.documentElement.animate({clipPath:['circle(0px at '+x+'px '+y+'px)','circle('+radius+'px at '+x+'px '+y+'px)']},{duration:400,easing:'ease-in-out',fill:'both',pseudoElement:'::view-transition-new(root)'})).catch(()=>{});
+ };
+ row.append(select);tabs.parentElement.insertBefore(row,tabs);
+}
+window.addEventListener('storage',e=>{if(e.key==='frameweave:canvas:theme_store'&&e.newValue){let mode;try{mode=JSON.parse(e.newValue).state.theme}catch{}if(['dark','light'].includes(mode)&&mode!==appearance){appearance=mode;rememberTheme();paintTree(document)}return}if(e.key===themeKey){appearance=e.newValue==='dark'?'dark':'light';paintTree(document)}});
+rememberTheme();
+
+const scrollDocuments=new WeakSet();
+function hideTracks(d){
+ if(!d||!d.head||scrollDocuments.has(d))return;
+ scrollDocuments.add(d);paintTheme(d);
+ if(d.location.pathname==='/_next/static/artworks-gallery.html' && !d.defaultView.frameweaveMediaRetry){
+  const url=new URL(d.location.href);
+  if(!url.searchParams.has('mediaFix')){
+   url.searchParams.set('mediaFix','1');
+   d.location.replace(url.href);
+   return;
+  }
+ }
+ const style=d.createElement('style');
+ style.textContent='*::-webkit-scrollbar{width:0!important} @supports not selector(::-webkit-scrollbar){*{scrollbar-width:none!important}}';
+ style.textContent+=' html.dark button#theme{color:inherit}';if(d.location.pathname.includes('artworks-'))style.textContent+=' #theme{display:none!important}';style.textContent+="\n:root{--frameweave-pick-bg:#e9e9e7;--frameweave-pick-ink:#202020;--frameweave-active-bg:#252525;--frameweave-active-ink:#fff}\n:root.dark,:root[data-theme=dark]{--frameweave-pick-bg:#494949;--frameweave-pick-ink:#fff;--frameweave-active-bg:#e8e8e6;--frameweave-active-ink:#171717}\n:is(nav button.current,nav button[aria-current=page],[role=tab][aria-selected=true],[role=menuitem]:is(:focus,:hover,[data-highlighted]),[data-account-popup] [role=menuitem]:is(:focus,:hover,[data-highlighted])){background:var(--frameweave-pick-bg)!important;color:var(--frameweave-pick-ink)!important}\n:is([role=tab][aria-selected=true],[aria-label=\"创作模式\"] button[aria-selected=true]){background:var(--frameweave-active-bg)!important;color:var(--frameweave-active-ink)!important}\n:is(nav button.current,[role=tab][aria-selected=true],[role=menuitem]:is(:focus,:hover,[data-highlighted])) :is(span,small,svg){color:inherit!important}\n";d.head.append(style);
+ const visit=f=>{try{hideTracks(f.contentDocument)}catch{}};
+ d.addEventListener('load',e=>{if(e.target.tagName==='IFRAME')visit(e.target)},true);
+ for(const f of d.querySelectorAll('iframe'))visit(f);
+}
+hideTracks(document);
+studio.addEventListener('load',attach);extra.addEventListener('load',()=>{const d=doc(extra);if(!extra.hidden&&d?.location.pathname==='/studio'){extra.removeAttribute('src');switchTo('create')}});setInterval(attach,500);
+</script></body></html>

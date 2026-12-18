@@ -22,7 +22,7 @@ for kind, suffix in [('img2video','i2v'), ('txt2video','text')]:
             PRESETS.append(dict(id='wan14-'+('fast' if fast else 'quality')+'-v1',kind=kind,
                 name='双阶段视频生成',model='Wan 2.2 I2V 14B'+(' · LightX2V 4 步' if fast else ' · 标准'),
                 vendor='通义万相 / LightX2V' if fast else '通义万相', min_vram=7, experimental=True,
-                description='高低噪声双模型，内存占用较高。'+('4 步加速可能牺牲细节和运动稳定性。' if fast else '标准采样速度慢，建议使用 5070 Ti 节点。'), engine='wan14', fast=fast))
+                description='高低噪声双模型，内存占用较高。'+('4 步加速可能牺牲细节和运动稳定性。' if fast else '标准采样速度慢，建议使用高显存节点。'), engine='wan14', fast=fast))
     PRESETS.append(dict(id='h3-'+suffix+'-v1',kind=kind,name='H3 音画短片',model='MiniMax H3 · Turbo V4',
         vendor='MiniMax / 社区 Turbo',min_vram=7,experimental=True,engine='h3',
         description='原生音画联合生成，6 步 Turbo；8GB 下尚未完成长片实测，优先使用 16GB 节点。'))
@@ -36,7 +36,7 @@ for p in PRESETS:
     p['default_resolution']={'sdxl':512,'wan5':720,'wan14':640,'h3':480}[engine]
     p['recommendation']={'wan5':'ComfyUI官方模板：1280×704、24fps、121帧；20步、CFG5、Shift8、UniPC/simple。仅生成视频，不生成音频。',
         'wan14':'ComfyUI官方模板：640×640、16fps、81帧；标准20步、CFG3.5；加速4步、CFG1；Euler/simple。',
-        'h3':'原生推荐：1344 × 768，24 fps；本机旧参考图工作流已生成 864×480、544×960 / 约5.17秒。可选540p复现竖屏尺寸；3–4秒低于常用训练时长。',
+        'h3':'原生推荐：1344 × 768，24 fps；参考尺寸  864×480、544×960 / 约5.17秒。可选540p复现竖屏尺寸；3–4秒低于常用训练时长。',
         'sdxl':'推荐约 1024 × 1024 像素面积；512p 更快，细节通常少于原生规格。'}[engine]
     p['size_options']=[]
     multiple={'wan5':32,'wan14':16,'h3':32,'sdxl':64}[engine]
@@ -60,20 +60,20 @@ for p in PRESETS:
 quality=dict(next(p for p in PRESETS if p['id']=='h3-i2v-v1'))
 quality.update(id='h3-quality-v1',name='高质量视频 · 默认',model='MiniMax H3 · 默认高质量 · 20 步',vendor='MiniMax',quality=True,default_resolution=540,
     description='已完成原任务同参数复现，124帧画面逐像素一致。默认20步、res_multistep/simple、关闭Turbo；更换参考图和提示词即可生成。',
-    recommendation='已验证默认：544×960、24fps、124帧（约5.17秒），双图全能参考；本机RTX5060实测约22分钟。其他尺寸、时长和参考模式可手动调整。',
+    recommendation='默认 544×960、24fps、124 帧，双图全能参考。可调整尺寸、时长和参考模式。',
     input_modes=[dict(id='reference',name='普通参考图',min=1,max=1,help='用一张图作为参考；提示词可写 <Picture 1>。'),
         dict(id='omni',name='全能参考 · 最多9图',min=1,max=9,help='按上传顺序使用 <Picture 1>…<Picture 9> 指定角色、场景、风格等。参考图不等于强制首尾帧。'),
         dict(id='endpoints',name='首尾帧',min=2,max=2,help='图1为首帧、图2为尾帧；描述两帧之间如何过渡。')],
-    defaults=dict(direction='portrait',ratio='16:9',resolution=540,seconds=5,seed=1037535224305341,input_mode='omni'))
+    defaults=dict(direction='portrait',ratio='16:9',resolution=540,seconds=5,seed=-1,input_mode='omni'))
 qwen=dict(next(p for p in PRESETS if p['id']=='sdxl-edit-v1'))
 qwen.update(id='qwen-role-v1',name='高质量图片 · 角色迁移 · 默认',model='Qwen Image Edit 2509 · 默认高质量',vendor='通义千问',engine='qwen',quality=True,
     description='已完成原任务同参数复现，画面逐像素一致。默认20步、Euler/simple、CFG2.5、降噪1.0、shift3。图1提供人物，图2提供场景与动作；更换图片和提示词即可。',
-    recommendation='满意任务输出1152×2048；默认保留此尺寸，20步。图1角色、图2场景；较低清晰度可用于试片。',
+    recommendation='默认 1152×2048，20 步。图 1 为角色，图 2 为场景，试片时可降低分辨率。',
     resolutions=[512,768,1024,1152],default_resolution=1152,size_options=[],
     input_modes=[dict(id='role',name='角色迁移 · 双图',min=2,max=2,help='图1：角色外观参考；图2：目标场景与姿势。提示词写清保留和替换的内容。'),
         dict(id='reference',name='普通参考图',min=1,max=1,help='上传一张图并描述如何修改；输出画布由下面的尺寸决定。'),
         dict(id='omni',name='多图参考 · 最多3图',min=1,max=3,help='用“图1、图2、图3”说明每张图的用途；图1作为初始画布。')],
-    defaults=dict(direction='portrait',ratio='16:9',resolution=1152,seconds=3,seed=20261022,input_mode='role'))
+    defaults=dict(direction='portrait',ratio='16:9',resolution=1152,seconds=3,seed=-1,input_mode='role'))
 for direction in ('landscape','portrait','square'):
     for ratio in (['1:1'] if direction=='square' else ['16:9','4:3','3:2','21:9','5:4']):
         a,b=map(int,ratio.split(':'))
@@ -95,7 +95,7 @@ reference=dict(quality)
 reference.update(id='h3-reference-video-v1',kind='video2video',name='全能参考创作',model='MiniMax H3 · 全能参考',
     quality=False,reference_video=True,min_vram=15,max_seconds=15,high_spec_min_vram=80,
     description='图片、视频、音频可单独或组合参考，指定角色、场景、动作、镜头与声音。使用Ref2VA标准20步，参考并非复制。',
-    recommendation='输出可选3–15秒，24fps并按帧数对齐；新增1080p档：横屏1920×1088、竖屏1088×1920，1080p限3–5秒；其他档最高15秒。高于540档或超过5秒仅分配至80GB及以上且已更新的节点；1080p竖屏5秒/20步已实测完整回传约11分钟，其他参数按历史样本预估。',
+    recommendation='输出可选3–15秒，24fps并按帧数对齐；新增1080p档：横屏1920×1088、竖屏1088×1920，1080p限3–5秒；其他档最高15秒。高于540档或超过5秒仅分配至80GB及以上且已更新的节点；耗时按部署的历史样本预估。',
     input_modes=[dict(id='video_reference',name='全能参考 · 图片 / 视频 / 音频',min=0,max=9,help='可选最多9张图片，用 <Picture 1> 等编号指定角色、场景或风格；也可只使用下方的视频或音频。')],
     defaults=dict(direction='landscape',ratio='16:9',resolution=540,seconds=5,seed=-1,input_mode='video_reference'))
 reference.pop('verified_job_id',None)
@@ -130,6 +130,20 @@ for p in PRESETS:
     default = 4 if p.get('fast') else 6 if p['engine']=='h3' and not (p.get('quality') or p.get('reference_video')) else 20
     p['sampling'] = dict(default=default, min=2 if p['engine']=='wan14' else 1, max=100)
     p['defaults'] = {**p['defaults'], 'steps':default}
+
+# Qwen Image 2.1 Turbo uses the same local model for text and image editing.
+for _base,_id,_name in [('sdxl-text-v1','qwen21-text-v1','Qwen Image 2.1 · 文生图'),('sdxl-edit-v1','qwen21-edit-v1','Qwen Image 2.1 · 图生图')]:
+    _p=dict(next(p for p in PRESETS if p['id']==_base))
+    _p.update(id=_id,name=_name,model='Qwen Image 2.1 Turbo',vendor='通义千问',engine='qwen21',min_vram=15,quality=False,experimental=False,description='本地生成，使用 Qwen Image 2.1 Turbo 官方 8 步采样。',recommendation='优先使用 16GB 节点；图生图按第一张参考图匹配画布。',sampling=dict(default=8,min=8,max=8))
+    _p['input_modes']=[] if _id=='qwen21-text-v1' else [dict(id='reference',name='参考图 · 最多9张',min=1,max=9,help='按顺序上传参考图，并在描述中说明用途。')]
+    _p['defaults']={**_p['defaults'],'direction':'square','ratio':'1:1','resolution':1024,'steps':8,'input_mode':'reference'}
+    _p['default_resolution']=1024
+    PRESETS.append(_p)
+
+from .flux3 import add_presets as add_flux3_presets, graph as flux3_graph
+add_flux3_presets(PRESETS)
+from .h3_image import add_presets as add_h3_image_presets, graph as h3_image_graph
+add_h3_image_presets(PRESETS)
 
 def resolve_steps(p, params):
     value=params.get('steps')
@@ -185,11 +199,18 @@ def build(preset, params, image='input.png', job_id='preview'):
     if 'direction' in params:
         params={**params,**resolve_settings(preset,params)}
         width,height=params['width'],params['height']
-    seed = params.get('seed', -1)
+    seed = params.get('seed')
+    if seed is None: seed = -1
     if seed < 0: seed = secrets.randbelow(2**32)
     g = {'2': node('CLIPTextEncode', text=params['prompt'], clip=['1',1]),
          '3': node('CLIPTextEncode', text='blurry, distorted, low quality, watermark', clip=['1',1])}
     if with_image: g['4'] = node('LoadImage', image=image)
+    if p['engine']=='h3_image':
+        return h3_image_graph(params,images,job_id,width,height,seed,with_image),seed
+    if p['engine']=='flux3':
+        return flux3_graph(params,images,job_id,width,height,seed,with_image),seed
+    if p['engine']=='qwen21':
+        return qwen21_graph(params,images,job_id,width,height,seed,with_image),seed
     if p['engine']=='qwen':
         return qwen_graph(params,images,job_id,width,height,seed),seed
     if not video:
@@ -202,7 +223,7 @@ def build(preset, params, image='input.png', job_id='preview'):
                       seed=seed, steps=params['steps'], cfg=7.0, sampler_name='euler', scheduler='normal',
                       denoise=params.get('strength',0.65) if with_image else 1.0)
         g['8'] = node('VAEDecode', samples=['7',0], vae=['1',2])
-        g['9'] = node('SaveImage', images=['8',0], filename_prefix='ComfyLAN/'+job_id)
+        g['9'] = node('SaveImage', images=['8',0], filename_prefix='FrameWeave/'+job_id)
     elif p['engine'] == 'h3':
         g = h3_graph(p,params,image,job_id,width,height,seed)
         if p.get('quality'):h3_quality_graph(g,params,images,text_only=p['kind']=='txt2video')
@@ -224,7 +245,7 @@ def build(preset, params, image='input.png', job_id='preview'):
             wan14_graph(g,p,params,width,height,seed)
         g['8'] = node('VAEDecode', samples=['7',0], vae=['11',0])
         g['25'] = node('CreateVideo', images=['8',0], fps=float(params.get('fps',p['fps'])))
-        g['9'] = node('SaveVideo', video=['25',0], filename_prefix='ComfyLAN/'+job_id, format='auto', codec='auto')
+        g['9'] = node('SaveVideo', video=['25',0], filename_prefix='FrameWeave/'+job_id, format='auto', codec='auto')
     return g, seed
 
 def compatible(info, preset):
@@ -277,7 +298,7 @@ def h3_graph(p,params,image,job_id,width,height,seed):
         '8':node('VAEDecode',samples=['7',0],vae=['11',0]),
         '18':node('VAEDecodeAudio',samples=['7',0],vae=['12',0]),
         '19':node('CreateVideo',images=['8',0],audio=['18',0],fps=24.0,bit_depth=8),
-        '9':node('SaveVideo',video=['19',0],filename_prefix='ComfyLAN/'+job_id,format='auto',codec='auto'),
+        '9':node('SaveVideo',video=['19',0],filename_prefix='FrameWeave/'+job_id,format='auto',codec='auto'),
     }
     if p['kind'].startswith('img'):
         g['4']=node('LoadImage',image=image)
@@ -300,6 +321,34 @@ def h3_quality_graph(g,params,images,text_only=False):
         g['6']=node('MiniMaxH3ReferenceToVideo',**inputs,audio_vae=['12',0],ref_image_size='match')
         for i in range(len(images)):g['6']['inputs'][f'ref_images.ref_image_{i}']=[str(40+i),0]
 
+def qwen21_graph(params,images,job_id,width,height,seed,with_image):
+    g={'1':node('UNETLoader',unet_name='qwen_image_2.1_turbo_int8_convrot.safetensors',weight_dtype='default'),
+       '2':node('CLIPLoader',clip_name='qwen3vl_8b_int8_convrot.safetensors',type='qwen_image',device='default'),
+       '3':node('VAELoader',vae_name='qwen_image_2.1_vae_bf16.safetensors'),
+       '4':node('QwenImage21Cache',model=['1',0],device='auto',dtype='default'),
+       '5':node('TextEncodeQwenImage21',clip=['2',0],prompt=params['prompt'],negative_prompt='',resolution=1024),
+       '6':node('ManualSigmas',sigmas='1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0'),
+       '7':node('KSamplerSelect',sampler_name='euler'),
+       '8':node('RandomNoise',noise_seed=seed),
+       '9':node('SaveImage',images=['12',0],filename_prefix='FrameWeave/'+job_id),
+       '10':node('CFGGuider',model=['4',0],positive=['5',0],negative=['5',1],cfg=1.0),
+       '11':node('SamplerCustomAdvanced',noise=['8',0],guider=['10',0],sampler=['7',0],sigmas=['6',0],latent_image=['13',0]),
+       '12':node('VAEDecode',samples=['11',0],vae=['3',0]),
+       '13':node('EmptyLatentImage',width=width,height=height,batch_size=1)}
+    if with_image:
+        g['5']['inputs']['vae']=['3',0]
+        for i,image in enumerate(images):
+            g[str(40+i)]=node('LoadImage',image=image)
+            g['5']['inputs'][f'images.image_{i+1}']=[str(40+i),0]
+        # Match the first reference to the requested canvas so the official
+        # edit latent and selected platform output dimensions agree.
+        g['30']=node('ImageScale',image=['40',0],upscale_method='lanczos',width=width,height=height,crop='center')
+        g['5']['inputs']['images.image_1']=['30',0]
+        g['5']['inputs']['resolution']=0
+        g['11']['inputs']['latent_image']=['5',2]
+        del g['13']
+    return g
+
 def qwen_graph(params,images,job_id,width,height,seed):
     g={
         '1':node('UNETLoader',unet_name='qwen_image_edit_2509_int8_convrot.safetensors',weight_dtype='default'),
@@ -312,7 +361,7 @@ def qwen_graph(params,images,job_id,width,height,seed):
         '8':node('VAEEncode',pixels=['7',0],vae=['3',0]),
         '9':node('KSampler',model=['4',0],positive=['5',0],negative=['6',0],latent_image=['8',0],seed=seed,steps=params['steps'],cfg=2.5,sampler_name='euler',scheduler='simple',denoise=1.0),
         '10':node('VAEDecode',samples=['9',0],vae=['3',0]),
-        '11':node('SaveImage',images=['10',0],filename_prefix='ComfyLAN/'+job_id),
+        '11':node('SaveImage',images=['10',0],filename_prefix='FrameWeave/'+job_id),
     }
     for i,image in enumerate(images):
         g[str(40+i)]=node('LoadImage',image=image)

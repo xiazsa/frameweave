@@ -1,4 +1,4 @@
-"""Outbound-only ComfyLAN worker; durable local journal prevents blind resubmission."""
+"""Outbound-only FrameWeave worker; durable local journal prevents blind resubmission."""
 import argparse, hashlib, json, logging, os, sys, threading, time, subprocess, math
 from pathlib import Path
 import httpx
@@ -143,7 +143,7 @@ class Agent:
             image_ids=j['params'].get('image_ids') or ([j['image_id']] if j.get('image_id') else [])
             for index,_ in enumerate(image_ids):
                 r=self.central.get(self.prefix+'jobs/'+jid+'/input',params={'index':index});r.raise_for_status()
-                uploaded=self.comfy.post('/upload/image',files={'image':(jid+'-'+str(index)+'.png',r.content,'image/png')},data={'overwrite':'true','subfolder':'ComfyLAN'})
+                uploaded=self.comfy.post('/upload/image',files={'image':(jid+'-'+str(index)+'.png',r.content,'image/png')},data={'overwrite':'true','subfolder':'FrameWeave'})
                 uploaded.raise_for_status();u=uploaded.json();filenames.append((u.get('subfolder','')+'/'+u['name']).lstrip('/'))
             params=dict(j['params'])
             for kind,ids,suffix,mime in [('video',params.get('video_ids') or ([params['video_id']] if params.get('video_id') else []),'.mp4','video/mp4'),('audio',params.get('audio_ids',[]),'.wav','audio/wav')]:

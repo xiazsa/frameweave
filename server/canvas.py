@@ -10,7 +10,12 @@ import io
 import os
 import asyncio
 import shutil
+import hashlib
+from . import canvas_usage, image26_guard
+from fastapi import Request
 from pathlib import Path
+import sys
+from . import local_io
 from PIL import Image
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
@@ -68,6 +73,7 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
           source_id TEXT NOT NULL, user_id TEXT NOT NULL, reference_id TEXT NOT NULL,
           PRIMARY KEY(source_id,user_id));
         ''')
+    canvas_usage.install(app,db,admin)
     def allowed(u):
         if u['role']=='admin': return True
         with db() as c: row=c.execute('SELECT enabled FROM canvas_access WHERE user_id=?',(u['id'],)).fetchone()
@@ -90,6 +96,12 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
 
     router = APIRouter(prefix='/api', dependencies=[Depends(canvas_user)])
 
+    @router.get('/canvas-text/status')
+    @router.get('/canvas-agent/status')
+    def optional_extensions():
+        # This distribution does not install an external text or agent service.
+        return {'available': False}
+
     @app.get('/api/canvas-status')
     def canvas_status(u=Depends(user)):
         return {'available': allowed(u) and web_root is not None and (Path(web_root) / 'index.html').is_file(),
@@ -99,7 +111,7 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
         root = Path(web_root).resolve()
 
         @router.get('/canvas-app/{resource:path}')
-        def canvas_app(resource:str,u=Depends(canvas_user)):
+        def canvas_app(resource:str,request:Request,u=Depends(canvas_user)):
             if resource.strip('/').split('/')[0] in ('image','video','config'):
                 raise HTTPException(404,'该功能暂未开放')
             target=(root/resource).resolve()
@@ -108,6 +120,8 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
                 if Path(resource).suffix: raise HTTPException(404,'文件不存在')
                 target=root/'index.html'
             if not target.is_file(): raise HTTPException(503,'画布正在准备中')
+            if target.name=="index.html" and request.headers.get("sec-fetch-dest")=="document":
+                with db() as c: canvas_usage.record(c,u["id"],time.time(),opened=True)
             return FileResponse(target, headers={'Cache-Control':'no-store'} if target.name in ('index.html','config.js') else None)
 
     def usage(c, uid):
@@ -182,39 +196,49 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
         if not row: raise HTTPException(404,'素材不存在或无权访问')
         result={key:row[key] for key in ('id','mime','size')}
         if row['mime'].startswith('image/'):
-            with Image.open(row['path']) as image: result.update(width=image.width,height=image.height)
+            with Image.open(local_io.require(row)) as image: result.update(width=image.width,height=image.height)
         return result|{'url':'/api/media/'+mid}
 
     @router.post('/canvas-assets/{mid}/reference')
     def reusable_image(mid:str,u=Depends(user)):
+        local_io.admission(150*1024**2)
         temporary=None; target=None
         try:
             with db() as c:
                 c.execute('BEGIN IMMEDIATE')
                 source=c.execute("SELECT * FROM media WHERE id=? AND user_id=? AND mime LIKE 'image/%'",(mid,u['id'])).fetchone()
                 if not source: raise HTTPException(404,'参考图片不存在或无权访问')
-                if source['job_id'] is None: return {'id':mid}
-                old=c.execute('SELECT m.id FROM canvas_reference_copies r JOIN media m ON m.id=r.reference_id WHERE r.source_id=? AND r.user_id=? AND m.user_id=?',(mid,u['id'],u['id'])).fetchone()
-                if old: return {'id':old['id']}
-                state=usage(c,u['id']); size=Path(source['path']).stat().st_size
+                if source['job_id'] is None:
+                    local_io.require(source)
+                    return {'id':mid}
+                old=c.execute('SELECT m.id,m.path,m.size FROM canvas_reference_copies r JOIN media m ON m.id=r.reference_id WHERE r.source_id=? AND r.user_id=? AND m.user_id=?',(mid,u['id'],u['id'])).fetchone()
+                if old:
+                    local_io.require(old)
+                    return {'id':old['id']}
+                state=usage(c,u['id']); size=Path(local_io.require(source)).stat().st_size
                 if state['used_bytes']+state['reserved_bytes']+size>state['quota_bytes']:
                     raise HTTPException(413,'空间不足，无法保存参考副本，请清理素材或扩容')
                 refid=uuid.uuid4().hex; directory=media_root/'users'/u['id']/'assets'/'references'
                 directory.mkdir(parents=True,exist_ok=True)
                 target=directory/(refid+Path(source['path']).suffix); temporary=directory/(refid+'.part')
-                shutil.copyfile(source['path'],temporary); temporary.replace(target)
+                shutil.copyfile(local_io.require(source),temporary); temporary.replace(target)
                 c.execute('INSERT INTO media VALUES(?,?,?,?,?,NULL)',(refid,u['id'],str(target),source['mime'],size))
+                if not local_io.ENABLED:
+                    with target.open('rb') as saved:
+                        checksum=hashlib.file_digest(saved,'sha256').hexdigest()
+                    image26_guard.record_digest(c,refid,size,checksum)
                 c.execute('INSERT INTO canvas_reference_copies VALUES(?,?,?) ON CONFLICT(source_id,user_id) DO UPDATE SET reference_id=excluded.reference_id',(mid,u['id'],refid))
             return {'id':refid}
         except BaseException:
             if temporary is not None:temporary.unlink(missing_ok=True)
-            if target is not None:target.unlink(missing_ok=True)
+            if target is not None:local_io.discard_if_uncommitted(target,sys.exc_info()[1])
             raise
 
     @router.post('/canvas-assets/images')
-    async def upload_image(file:UploadFile=File(...),u=Depends(user)):
+    def upload_image(file:UploadFile=File(...),u=Depends(user)):
         try:
-            content=await file.read(20*1024**2+1)
+            local_io.admission(20*1024**2)
+            content=file.file.read(20*1024**2+1)
             if len(content)>20*1024**2: raise HTTPException(413,'图片上限 20 MB')
             try:
                 with Image.open(io.BytesIO(content)) as image:
@@ -227,6 +251,7 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
             directory=media_root/'users'/u['id']/'assets'/'images'
             extension={'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp'}[mime]
             target=directory/(mid+extension); temporary=directory/(mid+'.part')
+            checksum = hashlib.sha256(content).hexdigest() if not local_io.ENABLED else None
             try:
                 with db() as c:
                     c.execute('BEGIN IMMEDIATE')
@@ -236,17 +261,19 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
                     directory.mkdir(parents=True,exist_ok=True)
                     temporary.write_bytes(content); temporary.replace(target)
                     c.execute('INSERT INTO media VALUES(?,?,?,?,?,NULL)',(mid,u['id'],str(target),mime,len(content)))
+                    image26_guard.record_digest(c,mid,len(content),checksum)
                 return {'id':mid,'url':'/api/media/'+mid,'mime':mime,'size':len(content),'width':width,'height':height}
             except BaseException:
-                temporary.unlink(missing_ok=True); target.unlink(missing_ok=True)
+                temporary.unlink(missing_ok=True); local_io.discard_if_uncommitted(target,sys.exc_info()[1])
                 raise
-        finally: await file.close()
+        finally: file.file.close()
 
     @router.post('/canvas-assets/media')
-    async def upload_media(file:UploadFile=File(...),u=Depends(user)):
+    def upload_media(file:UploadFile=File(...),u=Depends(user)):
         mid=uuid.uuid4().hex; reserved=False; committed=False
         directory=media_root/'users'/u['id']/'assets'/'media'
         temporary=directory/(mid+'.part'); target=None
+        local_io.admission(512*1024**2)
         size=file.size or 0
         try:
             if not 0<size<=512*1024**2: raise HTTPException(413,'音视频文件需大于 0 且不超过 512 MB')
@@ -259,7 +286,7 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
             directory.mkdir(parents=True,exist_ok=True)
             total=0
             with temporary.open('wb') as out:
-                while chunk:=await file.read(1024*1024):
+                while chunk:=file.file.read(1024*1024):
                     total+=len(chunk)
                     if total>size: raise HTTPException(413,'上传大小与声明不一致')
                     out.write(chunk)
@@ -288,7 +315,7 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
                     elif 'ogg' in fmt: extension,mime='.ogg','video/ogg' if video else 'audio/ogg'
                     else: raise ValueError('不支持的音视频格式')
                     return extension,mime,{'width':video.width if video else None,'height':video.height if video else None,'durationMs':round(duration*1000) if duration>0 else None}
-            try: extension,mime,metadata=await asyncio.to_thread(inspect)
+            try: extension,mime,metadata=inspect()
             except Exception: raise HTTPException(422,'请上传可解码的 MP4、WebM、WAV、MP3、M4A、FLAC 或 OGG 文件（视频最高 4K）')
             target=directory/(mid+extension)
             with db() as c:
@@ -299,10 +326,10 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
             committed=True
             return {'id':mid,'url':'/api/media/'+mid,'mime':mime,'size':total,**metadata}
         finally:
-            await file.close()
+            file.file.close()
             if not committed:
                 temporary.unlink(missing_ok=True)
-                if target is not None: target.unlink(missing_ok=True)
+                if target is not None: local_io.discard_if_uncommitted(target,sys.exc_info()[1])
                 if reserved:
                     with db() as c: c.execute('DELETE FROM storage_reservations WHERE id=?',(mid,))
 
@@ -358,6 +385,7 @@ def register(app, db, user, admin, data, *, admin_only=False, web_root=None, sto
               ON CONFLICT(id) DO UPDATE SET title=excluded.title,document=excluded.document,
               revision=excluded.revision,bytes=excluded.bytes,updated=excluded.updated''',
               (pid,u['id'],project['title'],document,revision+1,size,row['created'] if row else now,now))
+            canvas_usage.record(c,u['id'],now)
             return {'id':pid,'revision':revision+1,'bytes':size,'updated':now}
 
     @router.delete('/canvases/{pid}')

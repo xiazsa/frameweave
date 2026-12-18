@@ -1,3 +1,4 @@
+import {StorageButton} from "@/pages/storage/personal";
 import { PlatformModeSwitch } from "./platform-mode-switch";
 import { Bot, Menu } from "lucide-react";
 import { Button, Tooltip } from "antd";
@@ -78,7 +79,7 @@ export function AppTopNav() {
                         </div>
 
                         <div className="my-auto flex h-9 min-w-0 items-center justify-end gap-2 justify-self-end whitespace-nowrap">
-                            <Link to="/storage" className="rounded-xl px-3 py-2 text-sm hover:bg-accent">存储空间</Link>
+                            <StorageButton className="rounded-xl px-3 py-2 text-sm hover:bg-accent">存储空间</StorageButton>
                             <Tooltip title={t(panelOpen ? "topNav.closeAgent" : "topNav.openAgent")}>
                                 <Button type="text" shape="circle" className="!h-8 !w-8 !min-w-8" icon={<Bot className="size-4" />} onClick={togglePanel} aria-label={t(panelOpen ? "topNav.closeAgent" : "topNav.openAgent")} />
                             </Tooltip>

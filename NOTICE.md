@@ -9,3 +9,4 @@ FrameWeave（映序）在 ViewComfy 前端的基础上扩展创作台、任务�
 - FrameWeave 为本项目名称，不代表与任何模型提供商或上游项目存在官方合作。
 
 - 画布源自 basketikun 的 Infinite Canvas（MIT），版权原文保留于 `canvas/LICENSE`。
+- 作品页内嵌 JSZip 3.10.1 用于浏览器本地打包下载，包含 pako。保留原文件的版权头及 [JSZip 和 pako 的 MIT 许可](docs/third-party-notices.md)。

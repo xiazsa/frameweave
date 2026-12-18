@@ -8,8 +8,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from PIL import Image, ImageOps
 from .workflows import PRESETS, build, resolve_settings, validate_references, WAN_BASELINE, SAMPLING_REVISION, reference_worker_eligible
-from . import subscription
-from . import estimates
+from . import subscription, image26_guard
+from .laboratory import MODEL as LAB_MODEL, SECONDARY as LAB_NODE
+from . import estimates, local_io
+import threading
 PRESETS=[*PRESETS,*subscription.presets()]
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -43,12 +45,18 @@ def init():
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),request_key TEXT,preset TEXT,params TEXT,image_id TEXT,status TEXT,worker_id TEXT,prompt_id TEXT,error TEXT,created REAL,updated REAL,started REAL,UNIQUE(user_id,request_key));
         CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status,created);
         CREATE INDEX IF NOT EXISTS jobs_worker_started ON jobs(worker_id,started);
+        CREATE TABLE IF NOT EXISTS reference_hashes(
+            media_id TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+            size BIGINT NOT NULL, digest TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,job_id TEXT,at REAL,status TEXT,message TEXT);
         CREATE INDEX IF NOT EXISTS events_job_status ON events(job_id,status,at);
+        CREATE TABLE IF NOT EXISTS temporary_job_routes(job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, worker_id TEXT NOT NULL REFERENCES workers(id));
+        CREATE TABLE IF NOT EXISTS notice_recipients(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,notice_id TEXT NOT NULL,created REAL NOT NULL,PRIMARY KEY(user_id,notice_id));
+        CREATE TABLE IF NOT EXISTS notice_dismissals(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,notice_id TEXT NOT NULL,PRIMARY KEY(user_id,notice_id));
         CREATE TABLE IF NOT EXISTS login_limits(key TEXT PRIMARY KEY,count INTEGER,until REAL);
         ''')
         columns=database_columns(c,'jobs')
-        for name,kind in [('queue_order','REAL'),('cancel_requested','INTEGER DEFAULT 0')]:
+        for name,kind in [('queue_tier','INTEGER NOT NULL DEFAULT 0'),('queue_order','REAL'),('cancel_requested','INTEGER DEFAULT 0'),('trashed_at','REAL')]:
             if name not in columns:c.execute(f'ALTER TABLE jobs ADD COLUMN {name} {kind}')
 init()
 app=FastAPI(title='FrameWeave',docs_url=None,redoc_url=None)
@@ -61,6 +69,29 @@ async def database_unavailable(request, exc):
 
 for connection_error in CONNECTION_ERRORS:
     app.add_exception_handler(connection_error,database_unavailable)
+
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+
+@app.exception_handler(RequestValidationError)
+async def form_validation_error(request:Request,exc):
+    # Avoid reflecting form inputs, including credential values, in 422 responses.
+    route=getattr(request.scope.get('route'),'path',request.url.path)
+    if request.method!='POST' or route not in ('/api/login','/api/setup','/api/users','/api/password'):
+        return await request_validation_exception_handler(request,exc)
+    fields={loc[1] for issue in exc.errors() if len(loc:=issue.get('loc',()))==2 and loc[0]=='body'}
+    reasons=[]
+    if 'name' in fields:
+        reasons.append('账号应为 2 至 32 位，只能使用英文字母、数字、下划线或短横线，请检查是否有多余空格。')
+    if fields.intersection({'password','new'}):
+        reasons.append(('新密码' if route=='/api/password' else '密码')+'长度应为 10 至 128 个字符。')
+    if 'current' in fields:reasons.append('请填写当前密码。')
+    detail=''.join(reasons) or '请检查账号和密码的填写格式。'
+    return JSONResponse(status_code=422,content={'detail':detail},headers={'Cache-Control':'no-store'})
+
+@app.exception_handler(local_io.Pending)
+async def pending_asset(request,exc):
+    return JSONResponse(status_code=503,content={'detail':'文件正在同步，请稍后重试。已提交的任务无需重复提交。'},headers={'Retry-After':'3','Cache-Control':'no-store'})
 
 def fail(code,msg): raise HTTPException(code,msg)
 def digest(v): return hashlib.sha256(v.encode()).hexdigest()
@@ -76,25 +107,52 @@ async def protect(request, call_next):
             return Response('Origin rejected',status_code=403)
     response=await call_next(request)
     response.headers['X-Content-Type-Options']='nosniff'
-    response.headers['Cache-Control']='no-store'
+    if response.status_code in (200,206,304) and getattr(request.state,'cache_own_output',False):
+        response.headers['Cache-Control']='private, max-age=300, must-revalidate'
+        response.headers.add_vary_header('Cookie')
+    else:
+        response.headers['Cache-Control']='no-store'
     return response
 
+_ACCESS_FIELDS=""",p.real_name AS x_profile_name,p.confirmed AS x_confirmed,
+    s1.must_change AS x_must_change,s1.changed_at AS x_changed_at,a.enabled AS x_canvas_enabled """
+_ACCESS_TABLES=""" LEFT JOIN user_profiles p ON p.user_id=u.id LEFT JOIN password_state s1 ON s1.user_id=u.id
+    LEFT JOIN canvas_access a ON a.user_id=u.id """
+_ACCESS_SELECT='SELECT u.id,u.name,u.role,u.created'+_ACCESS_FIELDS+'FROM users u'+_ACCESS_TABLES
+_PUBLIC_FIELDS=('id','name','role','canvas_enabled','created','name_confirmed','password_changed_at','requires_password_change','real_name','display_name','requires_name')
 def user(request:Request):
-    with db() as c:
-        row=c.execute('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE token=? AND expires>?',
-                      (digest(request.cookies.get('comfylan_session','')),time.time())).fetchone()
+    # Restrict the joined lookup to this exact GET endpoint. No cross-request identity cache.
+    prefetch=(local_io.ENABLED and request.method in ('GET','HEAD') and request.scope.get('endpoint') is media
+              and isinstance(request.path_params.get('mid'),str))
+    if prefetch:
+        from .db_session import media_session
+        row=media_session(digest(request.cookies.get('comfylan_session','')),request.path_params['mid'])
+    else:
+        with db() as c:
+            row=c.execute('SELECT u.*'+_ACCESS_FIELDS+'FROM sessions s JOIN users u ON u.id=s.user_id'+_ACCESS_TABLES+'WHERE s.token=? AND s.expires>?',
+                          (digest(request.cookies.get('comfylan_session','')),time.time())).fetchone()
     if not row: fail(401,'请先登录')
     result=public_user(dict(row))
     if result['requires_password_change'] and request.url.path not in ('/api/me','/api/password','/api/logout'):
         fail(403,'请先修改初始或临时密码后继续使用')
     if result['requires_name'] and request.url.path not in ('/api/me','/api/profile/name','/api/password','/api/logout'):
         fail(403,'请刷新页面并填写自己的姓名后继续使用，登录账号和历史作品保持不变。')
-    return {**dict(row),**result}
+    if prefetch:
+        request.state.owned_media=None
+        if row['file_id']==request.path_params['mid'] and row['file_owner']==row['id']:
+            request.state.owned_media={'id':row['file_id'],'user_id':row['file_owner'],
+                'path':local_io.local_path(row['file_path']),'size':row['file_size'],
+                'mime':row['file_mime'],'job_id':row['file_job']}
+    return {**{k:row[k] for k in ('id','name','password','role','created')},**result}
 
 def public_user(u):
-    with db() as c:profile=c.execute('SELECT real_name,confirmed FROM user_profiles WHERE user_id=?',(u['id'],)).fetchone()
-    with db() as c:security=c.execute('SELECT must_change,changed_at FROM password_state WHERE user_id=?',(u['id'],)).fetchone()
-    with db() as c:canvas=c.execute('SELECT enabled FROM canvas_access WHERE user_id=?',(u['id'],)).fetchone()
+    if 'x_profile_name' not in u:
+        with db() as c:found=c.execute(_ACCESS_SELECT+' WHERE u.id=?',(u['id'],)).fetchone()
+        if not found:fail(401,'请先登录')
+        u=dict(found)
+    profile={'real_name':u['x_profile_name'] or '', 'confirmed':u['x_confirmed']}
+    security={'must_change':u['x_must_change'],'changed_at':u['x_changed_at']}
+    canvas={'enabled':u['x_canvas_enabled']}
     real_name=profile['real_name'] if profile else ''
     return {k:u[k] for k in ('id','name','role')}|{'canvas_enabled':u['role']=='admin' or bool(canvas and canvas['enabled']),'created':u.get('created'),'name_confirmed':bool(profile and profile['confirmed'] and real_name),'password_changed_at':security['changed_at'] if security else None,'requires_password_change':bool(security and security['must_change']),'real_name':real_name,'display_name':real_name or u['name'],'requires_name':u['role']!='admin' and not (profile and profile['confirmed'] and real_name)}
 
@@ -112,6 +170,30 @@ class Credentials(BaseModel):
     name:str=Field(min_length=2,max_length=32,pattern=r'^[a-zA-Z0-9_-]+$')
     password:str=Field(min_length=10,max_length=128)
     setup_code:str=''
+
+
+NOTICE_RELEASES = {image26_guard.NOTICE}
+
+@app.get('/api/account/notices/{notice_id}')
+def release_notice_state(notice_id:str,u=Depends(user)):
+    if notice_id not in NOTICE_RELEASES: fail(404,'公告不存在')
+    with db() as c:
+        if notice_id == image26_guard.NOTICE:
+            return image26_guard.notice_state(c, u["id"])
+        muted = c.execute('SELECT 1 FROM notice_dismissals WHERE user_id=? AND notice_id=?', (u['id'], notice_id)).fetchone()
+    return {'account':u['id'], 'muted':bool(muted)}
+
+@app.post('/api/account/notices/{notice_id}')
+def mute_release_notice(notice_id:str,account:str,u=Depends(user)):
+    if notice_id not in NOTICE_RELEASES: fail(404,'公告不存在')
+    if account != u['id']:
+        fail(409,'登录账号已变更，请刷新页面')
+    with db() as c:
+        if notice_id == image26_guard.NOTICE and not c.execute(
+                "SELECT 1 FROM notice_recipients WHERE user_id=? AND notice_id=?", (u['id'], notice_id)).fetchone():
+            fail(404,'公告不存在')
+        c.execute('INSERT INTO notice_dismissals(user_id,notice_id) VALUES(?,?) ON CONFLICT(user_id,notice_id) DO NOTHING', (u['id'], notice_id))
+    return {'muted':True}
 
 @app.get('/api/health')
 def health(): return {'ok':True,'version':'0.1.0'}
@@ -155,7 +237,7 @@ def logout(request:Request,response:Response):
     response.delete_cookie('comfylan_session'); return {'ok':True}
 
 @app.get('/api/me')
-def me(u=Depends(user)): return public_user(u)
+def me(u=Depends(user)): return {k:u[k] for k in _PUBLIC_FIELDS}
 
 class RealName(BaseModel):
     real_name:str=Field(min_length=2,max_length=40)
@@ -185,13 +267,15 @@ def add_user(body:Credentials,u=Depends(admin)):
 
 @app.get('/api/users')
 def users(u=Depends(admin)):
-    with db() as c: rows=[dict(r) for r in c.execute('SELECT id,name,role,created FROM users')]
-    return [{**r,**public_user(r)} for r in rows]
+    with db() as c: rows=[dict(r) for r in c.execute(_ACCESS_SELECT)]
+    return [public_user(r) for r in rows]
 
 @app.get('/api/presets')
 def presets(u=Depends(user)):
     result=[]
     for p in PRESETS:
+        if p.get('retired'):continue
+        if p.get('admin_only') and u['role']!='admin':continue
         if p['engine']=='codex' and not subscription.permitted(u):continue
         visible=dict(p)
         if u['role']!='admin':
@@ -212,14 +296,15 @@ class SubscriptionSettings(BaseModel):
 def subscription_settings(body:SubscriptionSettings,u=Depends(user)):
     if not subscription.can_manage(u):fail(403,'仅管理员或订阅所属账号可修改并发设置')
     cfg=subscription.config();cfg['concurrency']=body.concurrency
-    path=ROOT/'data/subscription-config.json';tmp=path.with_suffix('.tmp')
+    path=DATA/'subscription-config.json';tmp=path.with_suffix('.tmp')
     tmp.write_text(json.dumps(cfg),encoding='utf-8');tmp.replace(path)
     return {'concurrency':body.concurrency}
 
 @app.post('/api/uploads')
-async def upload(file:UploadFile=File(...),u=Depends(user)):
+def upload(file:UploadFile=File(...),u=Depends(user)):
+    local_io.admission(150*1024**2)
     if shutil.disk_usage(DATA).free<1024**3:fail(507,'主机存储空间不足，请联系管理员')
-    content=await file.read(20*1024*1024+1)
+    content=file.file.read(20*1024*1024+1)
     if len(content)>20*1024*1024: fail(413,'图片上限 20 MB')
     try:
         with Image.open(io.BytesIO(content)) as im:
@@ -227,33 +312,59 @@ async def upload(file:UploadFile=File(...),u=Depends(user)):
             out=ImageOps.exif_transpose(im).convert('RGB'); out.thumbnail((4096,4096))
             mid=uuid.uuid4().hex; path=DATA/'media'/f'{mid}.png'; out.save(path)
     except HTTPException: raise
+    except (FileNotFoundError,PermissionError,TimeoutError,ConnectionError): fail(503,'本地文件盘暂不可用，请稍后重试')
     except Exception: fail(400,'请上传可读取的 PNG、JPEG 或 WebP 图片')
-    with db() as c: c.execute('INSERT INTO media VALUES(?,?,?,?,?,NULL)',(mid,u['id'],str(path),'image/png',path.stat().st_size))
+    size=path.stat().st_size
+    checksum=None
+    if not local_io.ENABLED:
+        with path.open('rb') as saved:
+            checksum=hashlib.file_digest(saved,'sha256').hexdigest()
+    with db() as c:
+        c.execute('INSERT INTO media VALUES(?,?,?,?,?,NULL)',(mid,u['id'],str(path),'image/png',size))
+        image26_guard.record_digest(c,mid,size,checksum)
     return {'id':mid,'url':'/api/media/'+mid}
 
+@app.head('/api/media/{mid}')
 @app.get('/api/media/{mid}')
-def media(mid:str,u=Depends(user)):
-    with db() as c: m=c.execute('SELECT * FROM media WHERE id=? AND user_id=?',(mid,u['id'])).fetchone()
+def media(mid:str,request:Request,u=Depends(user)):
+    if hasattr(request.state,'owned_media'):
+        m=request.state.owned_media
+        if m and (m['id']!=mid or m['user_id']!=u['id']):fail(404,'文件不存在')
+    else:
+        with db() as c: m=c.execute('SELECT * FROM media WHERE id=? AND user_id=?',(mid,u['id'])).fetchone()
     if not m: fail(404,'文件不存在')
-    return FileResponse(m['path'],media_type=m['mime'],filename=Path(m['path']).name,content_disposition_type='inline')
+    local_io.require(m)
+    cacheable=(os.environ.get('COMFYLAN_PRIVATE_CHILD')!='1' and m['job_id']
+               and m['mime'].startswith(('image/','video/')) and not request.headers.get('x-private-download'))
+    stat=os.stat(m['path']) if cacheable else None
+    result=FileResponse(stat_result=stat,path=m['path'],media_type=m['mime'],filename=Path(m['path']).name,content_disposition_type='inline')
+    if cacheable:
+        request.state.cache_own_output=True
+        tag=result.headers.get('etag')
+        if tag and tag in [v.strip().removeprefix('W/') for v in request.headers.get('if-none-match','').split(',')]:
+            return Response(status_code=304,headers={'ETag':tag})
+    return result
 
-video_slots=asyncio.Semaphore(2)
+
+
+video_slots=threading.BoundedSemaphore(2)
 
 @app.post('/api/uploads/video')
-async def upload_video(file:UploadFile=File(...),start:float=Form(default=0),seconds:float=Form(default=5.17),u=Depends(user)):
+def upload_video(file:UploadFile=File(...),start:float=Form(default=0),seconds:float=Form(default=5.17),u=Depends(user)):
     if Path(file.filename or '').suffix.lower() not in ('.mp4','.mov','.webm','.mkv'):fail(400,'请上传MP4、MOV、WebM或MKV视频')
+    local_io.admission(2*1024**3)
     if shutil.disk_usage(DATA).free<2*1024**3:fail(507,'主机存储空间不足')
     mid=uuid.uuid4().hex;source_id=uuid.uuid4().hex
     source=DATA/'media'/(source_id+Path(file.filename).suffix.lower());target=DATA/'media'/(mid+'.mp4')
     try:
         total=0
         with source.open('wb') as out:
-            while chunk:=await file.read(1024*1024):
+            while chunk:=file.file.read(1024*1024):
                 total+=len(chunk)
                 if total>200*1024**2:fail(413,'参考视频上限200MB')
                 out.write(chunk)
-        async with video_slots:
-            result=await asyncio.to_thread(subprocess.run,[sys.executable,'-X','utf8','-m','server.reference_video',str(source),str(target),str(start),str(seconds)],cwd=ROOT,capture_output=True,timeout=100,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+        with video_slots:
+            result=subprocess.run([sys.executable,'-X','utf8','-m','server.reference_video',str(source),str(target),str(start),str(seconds)],cwd=ROOT,capture_output=True,timeout=100,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
         if result.returncode:fail(400,result.stderr.decode('utf-8',errors='replace')[-500:] or '参考视频处理失败')
         metadata=json.loads(result.stdout);metadata.update(source_id=source_id,name=Path(file.filename).name)
         with db() as c:
@@ -262,25 +373,26 @@ async def upload_video(file:UploadFile=File(...),start:float=Form(default=0),sec
             c.execute('INSERT INTO media_metadata VALUES(?,?)',(mid,json.dumps(metadata)))
         return {'id':mid,'url':'/api/media/'+mid,'metadata':metadata}
     except BaseException:
-        source.unlink(missing_ok=True);target.unlink(missing_ok=True)
+        local_io.discard_if_uncommitted(source,sys.exc_info()[1]);local_io.discard_if_uncommitted(target,sys.exc_info()[1])
         raise
-    finally:await file.close()
+    finally:file.file.close()
 
 @app.post('/api/uploads/audio')
-async def upload_audio(file:UploadFile=File(...),start:float=Form(default=0),seconds:float=Form(default=5),u=Depends(user)):
+def upload_audio(file:UploadFile=File(...),start:float=Form(default=0),seconds:float=Form(default=5),u=Depends(user)):
     if Path(file.filename or '').suffix.lower() not in ('.wav','.mp3','.m4a','.flac','.ogg'):fail(400,'请上传WAV、MP3、M4A、FLAC或OGG音频')
+    local_io.admission(2*1024**3)
     if shutil.disk_usage(DATA).free<2*1024**3:fail(507,'主机存储空间不足')
     mid=uuid.uuid4().hex;source_id=uuid.uuid4().hex
     source=DATA/'media'/(source_id+Path(file.filename).suffix.lower());target=DATA/'media'/(mid+'.wav')
     try:
         total=0
         with source.open('wb') as out:
-            while chunk:=await file.read(1024*1024):
+            while chunk:=file.file.read(1024*1024):
                 total+=len(chunk)
                 if total>50*1024**2:fail(413,'参考音频上限50MB')
                 out.write(chunk)
-        async with video_slots:
-            result=await asyncio.to_thread(subprocess.run,[sys.executable,'-X','utf8','-m','server.reference_audio',str(source),str(target),str(start),str(seconds)],cwd=ROOT,capture_output=True,timeout=100,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+        with video_slots:
+            result=subprocess.run([sys.executable,'-X','utf8','-m','server.reference_audio',str(source),str(target),str(start),str(seconds)],cwd=ROOT,capture_output=True,timeout=100,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
         if result.returncode:fail(400,result.stderr.decode('utf-8',errors='replace')[-500:] or '参考音频处理失败')
         metadata=json.loads(result.stdout);metadata.update(source_id=source_id,name=Path(file.filename).name)
         with db() as c:
@@ -289,11 +401,15 @@ async def upload_audio(file:UploadFile=File(...),start:float=Form(default=0),sec
             c.execute('INSERT INTO media_metadata VALUES(?,?)',(mid,json.dumps(metadata)))
         return {'id':mid,'url':'/api/media/'+mid,'metadata':metadata}
     except BaseException:
-        source.unlink(missing_ok=True);target.unlink(missing_ok=True)
+        local_io.discard_if_uncommitted(source,sys.exc_info()[1]);local_io.discard_if_uncommitted(target,sys.exc_info()[1])
         raise
-    finally:await file.close()
+    finally:file.file.close()
 
 class JobIn(BaseModel):
+    auto_expand_prompt:bool=False
+    expansion_only:bool=False
+    expand_prompt:bool=True
+    review_expansion:bool=False
     steps:int|None=Field(default=None,strict=True,ge=1,le=100)
     video_ids:list[str]=Field(default_factory=list,max_length=3)
     audio_ids:list[str]=Field(default_factory=list,max_length=3)
@@ -318,6 +434,8 @@ class JobIn(BaseModel):
 def generation_estimates(body:JobIn,u=Depends(user)):
     p=next((p for p in PRESETS if p['id']==body.preset),None)
     if not p:fail(400,'未知预设')
+    if p.get('retired'):fail(410,'此模型已下架，请选择 FLUX 或 Qwen Image 2.1')
+    if p.get('admin_only') and u['role']!='admin':fail(403,'此模型正在管理员验收')
     if 'video' in p['kind'] and (body.resolution or 0)>=1440 and u['role']!='admin':fail(403,'2K 视频仅向管理员开放')
     if p['engine']=='codex':return {'nodes':[],'message':'订阅通道暂不提供节点耗时预估'}
     params=body.model_dump()
@@ -337,19 +455,26 @@ def generation_estimates(body:JobIn,u=Depends(user)):
             params['reference_'+kind]=[json.loads(r[0]) for mid in ids for r in c.execute('SELECT metadata FROM media_metadata WHERE id=?',(mid,))]
         if p['engine']=='qwen' and params['image_ids']:
             index=1 if params['input_mode']=='role' and len(params['image_ids'])>1 else 0
-            path=c.execute('SELECT path FROM media WHERE id=?',(params['image_ids'][index],)).fetchone()[0]
-            with Image.open(path) as source:params['source_canvas_size']=list(source.size)
+            source_row=c.execute('SELECT id,path,size FROM media WHERE id=? AND user_id=?',(params['image_ids'][index],u['id'])).fetchone()
+            if not source_row:fail(404,'参考图不存在')
+            with Image.open(local_io.require(source_row)) as source:params['source_canvas_size']=list(source.size)
         return {'nodes':routing_candidates(c,p,params),'message':'生成含素材准备及模型加载，不含排队与结果回传；按近90天最近20个有效样本估算'}
 
 @app.post('/api/jobs')
 def submit(body:JobIn,u=Depends(user)):
     p=next((p for p in PRESETS if p['id']==body.preset),None)
     if not p: fail(400,'未知预设')
+    if p.get('retired'):fail(410,'此模型已下架，请选择 FLUX 或 Qwen Image 2.1')
+    if p.get('admin_only') and u['role']!='admin':fail(403,'此模型正在管理员验收')
     if 'video' in p['kind'] and (body.resolution or 0)>=1440 and u['role']!='admin':fail(403,'2K 视频仅向管理员开放')
     video_ids=body.video_ids or ([body.video_id] if body.video_id else [])
     if p.get('reference_video') and not (video_ids or body.audio_ids or body.image_ids or body.image_id):fail(400,'请至少上传一份图片、视频或音频参考')
     if not p.get('reference_video') and (video_ids or body.audio_ids):fail(400,'此模型不接受视频或音频参考')
     if body.target_worker_id and u['role']!='admin':fail(403,'仅管理员可以指定计算节点')
+    if body.review_expansion and (u['role']!='admin' or p['engine']!='flux3'):fail(403,'人工扩写确认仅限管理员使用 FLUX')
+    if body.review_expansion and not body.expand_prompt:fail(400,'人工确认需要开启扩写')
+    if (body.auto_expand_prompt or body.expansion_only) and 'video' in p['kind']:fail(400,'通用扩写仅支持图片任务')
+    if (body.auto_expand_prompt or body.expansion_only) and body.review_expansion:fail(400,'自动扩写生图与人工确认不能同时开启')
     cloud=p['engine']=='codex'
     if cloud and body.steps is not None:fail(400,'此订阅通道不支持设置采样步数')
     if cloud and not subscription.permitted(u):fail(403,'此订阅通道仅供所属账号使用')
@@ -371,7 +496,8 @@ def submit(body:JobIn,u=Depends(user)):
         c.execute('BEGIN IMMEDIATE')
         old=c.execute('SELECT id FROM jobs WHERE user_id=? AND request_key=?',(u['id'],body.request_key)).fetchone()
         if old: return {'id':old['id']}
-        if c.execute("SELECT COUNT(*) FROM jobs WHERE user_id=? AND status='queued'",(u['id'],)).fetchone()[0]>=10:
+        local_io.admission(1024**3)
+        if not (u["role"] == "admin" and "key_models" in u) and c.execute("SELECT COUNT(*) FROM jobs WHERE user_id=? AND status='queued'",(u['id'],)).fetchone()[0]>=10:
             fail(429,'每个账号最多 10 个排队任务，请等待任务开始执行或取消排队任务后再提交')
         for mid in image_ids:
             if not c.execute("SELECT 1 FROM media WHERE id=? AND user_id=? AND job_id IS NULL AND mime LIKE 'image/%'",(mid,u['id'])).fetchone(): fail(400,'图片不存在或无权使用')
@@ -392,27 +518,84 @@ def submit(body:JobIn,u=Depends(user)):
             if not c.execute('SELECT 1 FROM workers WHERE id=? AND enabled=1',(body.target_worker_id,)).fetchone():fail(400,'指定节点不存在或已禁用')
         if p['engine'] in ('wan5','wan14'):params['workflow_revision']=WAN_BASELINE
         params.update(settings)
+        if p['engine']=='flux3':params['flux_review_revision']='flux-review-v1'
         if not cloud and settings['steps']!=p['sampling']['default']:params['sampling_revision']=SAMPLING_REVISION
         params.update(image_ids=image_ids,input_mode=input_mode)
         if p['engine']=='qwen':params['strength']=1.0
         if p['engine']=='qwen' and image_ids:
             canvas_id=image_ids[1] if input_mode=='role' else image_ids[0]
-            canvas=c.execute('SELECT path FROM media WHERE id=?',(canvas_id,)).fetchone()
-            with Image.open(canvas['path']) as source:params['source_canvas_size']=list(source.size)
+            canvas=c.execute('SELECT id,path,size FROM media WHERE id=? AND user_id=?',(canvas_id,u['id'])).fetchone()
+            if not canvas:fail(404,'参考图不存在')
+            with Image.open(local_io.require(canvas)) as source:params['source_canvas_size']=list(source.size)
         if params['seed'] is not None and params['seed']<0: params['seed']=secrets.randbelow(2**32)
-        c.execute('INSERT INTO jobs(id,user_id,request_key,preset,params,image_id,status,created,updated) VALUES(?,?,?,?,?,?,?,?,?)',
-                  (jid,u['id'],body.request_key,body.preset,json.dumps(params),image_ids[0] if image_ids else None,'queued',now,now))
+        # Checks share the jobs write lock with retries, cancellation and worker claims.
+        if cloud and not (body.auto_expand_prompt or body.expansion_only):
+            if image26_guard.duplicate(c, u['id'], body.preset, params):
+                fail(409, image26_guard.DUPLICATE)
+        job_preset=body.preset
+        if body.auto_expand_prompt or body.expansion_only:
+            from .prompt_expansion import prepare
+            job_preset,params=prepare(job_preset,params)
+            params['expansion_only']=body.expansion_only
+        low_priority = u['role'] != 'admin' and 'video' in p['kind'] and (settings.get('resolution') == 1080 or (settings.get('seconds') or 0) > 8)
+        c.execute('INSERT INTO jobs(id,user_id,request_key,preset,params,image_id,status,created,updated,queue_tier) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                  (jid,u['id'],body.request_key,job_preset,json.dumps(params),image_ids[0] if image_ids else None,'queued',now,now,int(low_priority)))
+        if body.auto_expand_prompt or body.expansion_only:
+            c.execute('INSERT INTO events(job_id,at,status,message) VALUES(?,?,?,?)',(jid,now,'queued','仅扩写提示词，完成后回填描述；不会自动生图' if body.expansion_only else '先扩写提示词，成功后自动提交 '+p['model']+' 生图'))
     return {'id':jid}
 
 @app.get('/api/jobs')
-def jobs(u=Depends(user)):
+def jobs(u=Depends(user),page:int=0,q:str='',status:str='',preset:str=''):
+    if page<0:fail(422,'无效页码')
+    grouped=bool(os.environ.get('COMFYLAN_DATABASE_URL')) and os.environ.get('COMFYLAN_PRIVATE_CHILD')!='1'
+    projection="""SELECT jobs.*,
+        (SELECT json_agg(json_build_array(m.id,m.mime))
+           FROM media AS m WHERE m.job_id=jobs.id AND m.user_id=jobs.user_id) AS _result_files,
+        CASE WHEN jobs.status='queued' THEN
+           (SELECT count(*) FROM jobs AS q WHERE q.status='queued'
+             AND (q.queue_tier,coalesce(q.queue_order,q.created),q.created,q.id)
+                <= (jobs.queue_tier,coalesce(jobs.queue_order,jobs.created),jobs.created,jobs.id))
+        END AS _queue_position
+        FROM jobs WHERE """ if grouped else 'SELECT * FROM jobs WHERE '
     with db() as c:
-        rows=[dict(r) for r in c.execute("SELECT * FROM jobs WHERE user_id=? AND (status IN ('queued','assigned','running','collecting','uncertain') OR id IN (SELECT id FROM jobs WHERE user_id=? ORDER BY created DESC LIMIT 100)) ORDER BY created DESC",(u['id'],u['id']))]
+        if page:
+            conditions=['user_id=?','trashed_at IS NULL'];args=[u['id']]
+            if status:conditions.append('status=?');args.append(status)
+            if preset:conditions.append('preset=?');args.append(preset)
+            if q:
+                conditions.append("(strpos(lower(params::jsonb->>'prompt'),lower(?))>0 OR strpos(id,?)>0)" if os.environ.get('COMFYLAN_DATABASE_URL') else "(instr(lower(json_extract(params,'$.prompt')),lower(?))>0 OR instr(id,?)>0)")
+                args.extend([q,q])
+            where=' AND '.join(conditions)
+            total=c.execute('SELECT COUNT(*) FROM jobs WHERE '+where,args).fetchone()[0]
+            pages=max(1,(total+8)//9);page=min(page,pages)
+            rows=[dict(r) for r in c.execute(projection+where+' ORDER BY created DESC,id DESC LIMIT 9 OFFSET ?',[*args,(page-1)*9])]
+        else:
+            rows=[dict(r) for r in c.execute(projection+"user_id=? AND trashed_at IS NULL AND (status IN ('queued','assigned','running','collecting','uncertain') OR id IN (SELECT id FROM jobs WHERE user_id=? AND trashed_at IS NULL ORDER BY created DESC LIMIT 100)) ORDER BY created DESC",(u['id'],u['id']))]
         for row in rows:
             row['params']=json.loads(row['params'])
+            if grouped:
+                row['outputs']=[{'id':mid,'mime':mime,'url':'/api/media/'+mid}
+                                for mid,mime in (row.pop('_result_files') or ())]
+                row['position']=row.pop('_queue_position')
+                continue
             row['outputs']=[{'id':m['id'],'mime':m['mime'],'url':'/api/media/'+m['id']} for m in c.execute('SELECT id,mime FROM media WHERE job_id=?',(row['id'],))]
-            row['position']=c.execute("SELECT COUNT(*) FROM jobs WHERE status='queued' AND (COALESCE(queue_order,created),created,id)<=(?,?,?)",(row.get('queue_order') if row.get('queue_order') is not None else row['created'],row['created'],row['id'])).fetchone()[0] if row['status']=='queued' else None
-    return rows
+            row['position']=c.execute("SELECT COUNT(*) FROM jobs WHERE status='queued' AND (queue_tier,COALESCE(queue_order,created),created,id)<=(?,?,?,?)",(row['queue_tier'],row.get('queue_order') if row.get('queue_order') is not None else row['created'],row['created'],row['id'])).fetchone()[0] if row['status']=='queued' else None
+    return {'items':rows,'total':total,'page':page,'pages':pages,'page_size':9} if page else rows
+
+@app.post('/api/jobs/{jid}/trash')
+def trash_artwork(jid:str,u=Depends(user)):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        j=c.execute('SELECT user_id,status,trashed_at FROM jobs WHERE id=?',(jid,)).fetchone()
+        if not j or j['user_id']!=u['id']:fail(404,'作品不存在')
+        if j['status'] not in ('succeeded','failed','cancelled'):fail(409,'任务尚未结束，不能移入回收站')
+        if j['trashed_at'] is None:
+            at=time.time()
+            c.execute('UPDATE jobs SET trashed_at=? WHERE id=?',(at,jid))
+            c.execute('INSERT INTO events(job_id,at,status,message) VALUES(?,?,?,?)',
+                      (jid,at,'trashed','用户将作品移入回收站；原文件与生成记录保留，管理员仍可查看'))
+    return {'ok':True}
+
 
 def request_cancel(jid,u,owner_only=False):
     with db() as c:
@@ -420,8 +603,22 @@ def request_cancel(jid,u,owner_only=False):
         j=c.execute('SELECT * FROM jobs WHERE id=?',(jid,)).fetchone()
         if not j or (owner_only and j['user_id']!=u['id']):fail(404,'任务不存在')
         if j['status'] not in (*ACTIVE,'queued'):return {'ok':True,'status':j['status']}
-        if j['cancel_requested']:return {'ok':True,'status':'stopping'}
-        immediate=j['status']=='queued'
+        # Online image jobs are removed immediately. Workers treat a missing
+        # record as cancellation and discard any late image result.
+        if j['preset'] in ('codex-image-v1','codex-edit-v1'):
+            c.execute('UPDATE media SET job_id=NULL WHERE job_id=?',(jid,))
+            c.execute('DELETE FROM events WHERE job_id=?',(jid,))
+            c.execute('DELETE FROM api_retry_links WHERE retry_id=?',(jid,))
+            c.execute('DELETE FROM jobs WHERE id=?',(jid,))
+            return {'ok':True,'status':'deleted'}
+        # A subscription timeout closes its local RPC worker. No worker remains
+        # to acknowledge a later stop request for this job.
+        subscription_timeout=(j['status']=='uncertain' and j['preset'] in ('codex-image-v1','codex-edit-v1')
+                              and 'openai_api' not in j['params'] and (j['error'] or '').startswith('TimeoutError:'))
+        immediate=j['status']=='queued' or subscription_timeout
+        if immediate and j['preset']==LAB_MODEL:
+            c.execute("UPDATE lab_runs SET status='cancelled',message='SVG 转换已取消' WHERE id=?",(jid,))
+        if j['cancel_requested'] and not immediate:return {'ok':True,'status':'stopping'}
         c.execute('UPDATE jobs SET status=?,cancel_requested=1,updated=? WHERE id=?',
                   ('cancelled' if immediate else j['status'],time.time(),jid))
         c.execute('INSERT INTO events(job_id,at,status,message) VALUES(?,?,?,?)',
@@ -461,6 +658,7 @@ def register(body:Register):
     return {'id':wid,'token':token}
 
 class Heartbeat(BaseModel):
+    flux_review_revision:str=''
     video_2k_revision:str=''
     sampling_revision:str=''
     workflow_revision:str=''
@@ -492,15 +690,11 @@ def worker_score(c,w,preset):
     return recent or (1000/max(info.get('vram',1),1))
 
 def local_worker_priority(c,w,preset):
-    """Capacity first, then the known local GPU tiers; history breaks ties.
-
-    Round reported usable VRAM so driver reservations do not rank a 5060 Ti
-    ahead of a 5070 Ti. Compatibility is checked before this preference.
-    """
+    """Honor an optional image preference, then rank by capacity and recent performance."""
     info=json.loads(w['info'])
-    gpu=info.get('gpu','').upper()
-    tier=next((score for name,score in (('RTX 5070 TI',3),('RTX 5060 TI',2),('RTX 5060',1)) if name in gpu),0)
-    return (-round(info.get('vram',0)),-tier,worker_score(c,w,preset),w['id'])
+    preferred = (preset in ('qwen21-text-v1','qwen21-edit-v1','flux3-text-v1','flux3-edit-v1')
+                 and w['id']==os.environ.get('FRAMEWEAVE_PREFERRED_IMAGE_WORKER'))
+    return (0 if preferred else 1,-round(info.get('vram',0)),worker_score(c,w,preset),w['id'])
 
 
 def routing_allowed(preset,worker_id,cloud_ids):
@@ -527,26 +721,51 @@ def routing_candidates(c,preset,params):
 @app.post('/api/worker/claim')
 def claim(w=Depends(worker)):
     with db() as c:
+        # On an idle GPU poll, avoid joining the global submission lock or fetching prompts.
+        # A positive result is only a hint. Always re-read ownership, state, inputs and routes under lock.
+        if local_io.ENABLED and getattr(c,'dialect',None)=='postgresql' and os.environ.get('COMFYLAN_PRIVATE_CHILD')!='1':
+            skip=[k for k in ('codex-image-v1','codex-edit-v1') if k!=LAB_MODEL and
+                  next((p.get('engine') for p in PRESETS if p.get('id')==k),None)=='codex']
+            if not c.execute("""SELECT 1 AS possible WHERE EXISTS (
+                SELECT 1 FROM jobs WHERE worker_id=? AND status IN ('assigned','running','collecting','uncertain')
+                ) OR EXISTS (
+                SELECT 1 FROM jobs WHERE status='queued' AND (preset IS NULL OR NOT(preset=ANY(?::text[]))))""",
+                (w['id'],skip)).fetchone():
+                return None
         c.execute('BEGIN IMMEDIATE')
         old=c.execute("SELECT * FROM jobs WHERE worker_id=? AND status IN ('assigned','running','collecting','uncertain') ORDER BY created LIMIT 1",(w['id'],)).fetchone()
         if old:
+            if old['preset']==LAB_MODEL:return None
             result=dict(old);result['params']=json.loads(result['params']);return result
+        grants=dict((row['job_id'],row['worker_id']) for row in c.execute('SELECT job_id,worker_id FROM temporary_job_routes'))
         available=[]
-        for r in c.execute('SELECT * FROM workers WHERE enabled=1 AND last_seen>?',(time.time()-45,)):
+        for r in c.execute('SELECT * FROM workers WHERE (enabled=1 OR id IN (SELECT worker_id FROM temporary_job_routes)) AND last_seen>?',(time.time()-45,)):
             i=json.loads(r['info'])
             if not i.get('retired') and i.get('ready') and not i.get('busy') and not c.execute("SELECT 1 FROM jobs WHERE worker_id=? AND status IN ('assigned','running','collecting','uncertain')",(r['id'],)).fetchone():available.append(r)
         cloud_ids=cloud_service.market.cloud_ids() | {cloud_service.config().get('worker_id')}
         # FIFO among eligible jobs; prefer the strongest idle local card when no
         # compatible cloud card is available. Never override pauses or size gates.
-        for j in c.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY COALESCE(queue_order,created),created,id").fetchall():
+        gpu_presets = {p['id'] for p in PRESETS if p['engine'] != 'codex'}
+        normal_gpu_work = any(row['preset'] in gpu_presets for row in c.execute(
+            "SELECT DISTINCT preset FROM jobs WHERE queue_tier=0 AND status IN ('queued','assigned','running','collecting','uncertain')"))
+        for j in c.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY queue_tier,COALESCE(queue_order,created),created,id").fetchall():
+            if j['queue_tier'] and normal_gpu_work:
+                break
+            if j['preset']==LAB_MODEL:
+                if w['name']==LAB_NODE and any(r['id']==w['id'] for r in available):
+                    c.execute("UPDATE jobs SET status='assigned',worker_id=?,updated=? WHERE id=?",(w['id'],time.time(),j['id']))
+                    return None
+                continue
             p=next(p for p in PRESETS if p['id']==j['preset'])
             if p['engine']=='codex':continue
-            choices=[r for r in available if routing_allowed(p,r['id'],cloud_ids) and p['id'] in json.loads(r['info']).get('presets',[]) and json.loads(r['info']).get('vram',0)>=p['min_vram']]
+            if not local_io.inputs_ready(c,j):continue
+            choices=[r for r in available if (grants.get(j['id'])==r['id'] or (r['enabled'] and routing_allowed(p,r['id'],cloud_ids))) and p['id'] in json.loads(r['info']).get('presets',[]) and json.loads(r['info']).get('vram',0)>=p['min_vram']]
             from .cloud_batch import allows
             batch=json.loads(c.execute('SELECT value FROM cloud_state WHERE id=1').fetchone()[0])
             choices=[r for r in choices if allows(batch,r['id'],j['id'])]
             params=json.loads(j['params'])
             if params.get('target_worker_id'):choices=[r for r in choices if r['id']==params['target_worker_id']]
+            if params.get('flux_review_revision'):choices=[r for r in choices if json.loads(r['info']).get('flux_review_revision')==params['flux_review_revision']]
             if params.get('sampling_revision'):choices=[r for r in choices if json.loads(r['info']).get('sampling_revision')==params['sampling_revision']]
             if params.get('workflow_revision'):choices=[r for r in choices if json.loads(r['info']).get('workflow_revision')==params['workflow_revision']]
             if params.get('reference_revision')=='h3-omni-20261026':choices=[r for r in choices if json.loads(r['info']).get('reference_revision')==params['reference_revision']]
@@ -557,6 +776,7 @@ def claim(w=Depends(worker)):
             else:
                 chosen=min(choices,key=lambda r:(worker_score(c,r,p['id']),r['id']))
             if chosen['id']!=w['id']: continue
+            if j['id'] in grants:c.execute('DELETE FROM temporary_job_routes WHERE job_id=?',(j['id'],))
             c.execute("UPDATE jobs SET status='assigned',worker_id=?,updated=?,started=? WHERE id=? AND status='queued'",(w['id'],time.time(),time.time(),j['id']))
             result=dict(c.execute('SELECT * FROM jobs WHERE id=?',(j['id'],)).fetchone());result['params']=json.loads(result['params']);return result
     return None
@@ -578,7 +798,7 @@ def worker_input(jid:str,index:int=0,kind:str='image',w=Depends(worker)):
         if index<0 or index>=len(ids):fail(404,'No input')
         m=c.execute('SELECT * FROM media WHERE id=? AND user_id=?',(ids[index],j['user_id'])).fetchone()
     if not m: fail(404,'No input')
-    return FileResponse(m['path'],media_type=m['mime'])
+    return FileResponse(local_io.require(m),media_type=m['mime'])
 
 class Event(BaseModel):
     status:str=Field(pattern='^(running|collecting|uncertain|failed|succeeded|cancelled)$')
@@ -595,30 +815,112 @@ def event(jid:str,body:Event,w=Depends(worker)):
         if j['status'] not in ACTIVE: return {'ok':True}
         if body.status=='running' and (j['status']=='collecting' or c.execute("SELECT 1 FROM events WHERE job_id=? AND status='collecting' LIMIT 1",(jid,)).fetchone()):return {'ok':True}
         if body.status=='cancelled' and not j['cancel_requested']:fail(409,'No stop requested')
-        if body.status=='succeeded' and not c.execute('SELECT 1 FROM media WHERE job_id=?',(jid,)).fetchone(): fail(409,'No collected output')
+        if body.status=='succeeded':
+            results=c.execute('SELECT id,path,size FROM media WHERE job_id=?',(jid,)).fetchall()
+            if not results:fail(409,'No collected output')
+            if local_io.ENABLED:
+                for item in results:local_io.require(item)
         c.execute('UPDATE jobs SET status=?,prompt_id=COALESCE(?,prompt_id),error=?,updated=? WHERE id=?',(body.status,body.prompt_id,body.message,time.time(),jid))
         c.execute('INSERT INTO events(job_id,at,status,message) VALUES(?,?,?,?)',(jid,time.time(),body.status,body.message))
     return {'ok':True}
 
+
+def _record_result_digest(c,mid,path,size,checksum):
+    rel='media/'+path.name
+    here={'node_a':'at_a','node_b':'at_b'}[local_io.NODE]
+    saved=c.execute(f'''UPDATE public.frameweave_objects SET digest=?
+        WHERE media_id=? AND rel=? AND bytes=? AND {here} IS NOT NULL AND digest IS NULL
+        RETURNING media_id''',(checksum,mid,rel,size)).fetchone()
+    if not saved:raise local_io.Pending()
+
+def _replay_result(jid,w,mid,path,tmp,mime,size,checksum):
+    # Replayed POSTs can reach a different data disk after the first COMMIT.
+    # Check the committed hash and identity before placing bytes on that disk.
+    here={'node_a':'at_a','node_b':'at_b'}[local_io.NODE]
+    rel='media/'+path.name
+    if DATA!=local_io.LIVE or path.resolve()!=path:raise local_io.Pending()
+    def existing(c):
+        j=assigned(c,jid,w)
+        if j['cancel_requested'] or j['status']=='cancelled':return None
+        row=c.execute(f'''SELECT m.id,m.path,m.size,m.mime,m.job_id,m.user_id,
+            o.rel,o.digest,o.bytes,o.{here} IS NOT NULL AS is_here
+            FROM media m LEFT JOIN public.frameweave_objects o ON o.media_id=m.id
+            WHERE m.id=?''',(mid,)).fetchone()
+        if not row:raise local_io.Pending()
+        if (row['job_id']!=jid or row['user_id']!=j['user_id'] or Path(row['path'])!=path
+                or row['mime']!=mime or row['size']!=size or row['rel'] not in (None,rel)
+                or row['bytes'] not in (None,size) or row['digest'] not in (None,checksum)):
+            fail(409,'任务结果与已登记的文件不一致，请核对原文件。')
+        return row
+    with db() as c:
+        row=existing(c)
+        if row is None:return {'id':mid,'discarded':True}
+    if not path.exists():
+        if tmp is None or row['rel']!=rel or row['digest']!=checksum:
+            # No unverified retry may become authoritative for an older missing file.
+            local_io.schedule(mid)
+            raise local_io.Pending()
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            current=existing(c)
+            if current is None:return {'id':mid,'discarded':True}
+            if current['rel']!=rel or current['digest']!=checksum:raise local_io.Pending()
+            if not c.execute('''SELECT 1 FROM public.frameweave_objects
+                WHERE media_id=? AND rel=? AND digest=? AND bytes=? FOR UPDATE''',(mid,rel,checksum,size)).fetchone():
+                raise local_io.Pending()
+            try:tmp.rename(path)
+            except FileExistsError:pass  # A concurrent delivery won, verify it outside the lock.
+            else:
+                c.execute(f'''UPDATE public.frameweave_objects SET {here}=clock_timestamp()
+                    WHERE media_id=? AND {here} IS NULL''',(mid,))
+                return {'id':mid}
+    # Hashing an already present large output must not hold the global write lock.
+    try:
+        if path.resolve()!=path or not path.is_file() or path.stat().st_size!=size:raise local_io.Pending()
+        with path.open('rb') as f:actual=hashlib.file_digest(f,'sha256').hexdigest()
+    except OSError:raise local_io.Pending()
+    if not hmac.compare_digest(actual,checksum):fail(409,'本机结果与重传内容不一致，请检查副本。')
+    if row['rel'] and not row['is_here']:
+        if row['digest']!=checksum:raise local_io.Pending()
+        with db() as c:
+            done=c.execute(f'''UPDATE public.frameweave_objects SET {here}=clock_timestamp()
+                WHERE media_id=? AND rel=? AND bytes=? AND digest=? AND {here} IS NULL RETURNING media_id''',
+                (mid,rel,size,checksum)).fetchone()
+            if not done:
+                present=existing(c)
+                if present is None or not present['is_here'] or present['digest']!=checksum:raise local_io.Pending()
+    return {'id':mid}
+
 @app.post('/api/worker/jobs/{jid}/output/{key}')
-async def output(jid:str,key:str,file:UploadFile=File(...),w=Depends(worker)):
+def output(jid:str,key:str,file:UploadFile=File(...),w=Depends(worker)):
     if not re.fullmatch(r'[a-f0-9]{32}',key): fail(400,'Invalid key')
     with db() as c:
         j=assigned(c,jid,w)
         mid=digest(jid+key)[:32]
         if j['cancel_requested'] or j['status']=='cancelled':return {'id':mid,'discarded':True}
-        if c.execute('SELECT 1 FROM media WHERE id=?',(mid,)).fetchone():return {'id':mid}
+        replay=c.execute('SELECT 1 FROM media WHERE id=?',(mid,)).fetchone()
+        if replay and not local_io.ENABLED:return {'id':mid}
     ext=Path(file.filename or '').suffix.lower()
     types={'.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.webm':'video/webm','.mp4':'video/mp4'}
     if ext not in types: fail(400,'Unsupported output')
     path=DATA/'media'/(mid+ext)
+    if replay and local_io.ENABLED and path.is_file():
+        # A known result must not consume a second disk reservation or another large staging file.
+        total=file.file.seek(0,os.SEEK_END)
+        if total>1024**3:fail(413,'Output > 1GB')
+        file.file.seek(0)
+        checksum=hashlib.file_digest(file.file,'sha256').hexdigest()
+        return _replay_result(jid,w,mid,path,None,types[ext],total,checksum)
+    local_io.admission(1024**3)
     # Each request owns its staging file, including retries on another API node.
     tmp=path.with_name(path.name+'.'+secrets.token_hex(16)+'.part');total=0
+    digest_state=hashlib.sha256() if local_io.ENABLED else None
     try:
         with tmp.open('xb') as f:
-            while chunk:=await file.read(1024*1024):
+            while chunk:=file.file.read(1024*1024):
                 total+=len(chunk)
                 if total>1024**3: fail(413,'Output > 1GB')
+                if digest_state is not None:digest_state.update(chunk)
                 f.write(chunk)
             f.flush()
             os.fsync(f.fileno())
@@ -627,10 +929,14 @@ async def output(jid:str,key:str,file:UploadFile=File(...),w=Depends(worker)):
             current=assigned(c,jid,w)
             if current['cancel_requested'] or current['status']=='cancelled':
                 return {'id':mid,'discarded':True}
-            if c.execute('SELECT 1 FROM media WHERE id=?',(mid,)).fetchone():
+            if not c.execute('SELECT 1 FROM media WHERE id=?',(mid,)).fetchone():
+                local_io.unique_output(tmp,path)
+                c.execute('INSERT INTO media VALUES(?,?,?,?,?,?)',(mid,j['user_id'],str(path),types[ext],total,jid))
+                if digest_state is not None:
+                    _record_result_digest(c,mid,path,total,digest_state.hexdigest())
                 return {'id':mid}
-            tmp.replace(path)
-            c.execute('INSERT INTO media VALUES(?,?,?,?,?,?)',(mid,j['user_id'],str(path),types[ext],total,jid))
+        if digest_state is not None:
+            return _replay_result(jid,w,mid,path,tmp,types[ext],total,digest_state.hexdigest())
     finally:
         tmp.unlink(missing_ok=True)
     return {'id':mid}
@@ -665,7 +971,7 @@ def team_artworks(user_id:str='',kind:str='',worker_id:str='',preset:str='',stat
     preset_map={p['id']:p for p in PRESETS}
     with db() as c:
         total=c.execute('SELECT COUNT(*) FROM jobs j WHERE '+where,args).fetchone()[0]
-        rows=[dict(r) for r in c.execute('SELECT j.id,j.preset,j.params,j.status,j.created,j.user_id,j.worker_id,COALESCE((SELECT CASE WHEN length(real_name)>0 THEN real_name END FROM user_profiles WHERE user_id=u.id),u.name) AS user_name,w.name AS worker_name FROM jobs j LEFT JOIN users u ON u.id=j.user_id LEFT JOIN workers w ON w.id=j.worker_id WHERE '+where+' ORDER BY j.created DESC,j.id DESC LIMIT ? OFFSET ?',[*args,page_size,(page-1)*page_size])]
+        rows=[dict(r) for r in c.execute('SELECT j.id,j.preset,j.params,j.status,j.created,j.trashed_at,j.user_id,j.worker_id,COALESCE((SELECT CASE WHEN length(real_name)>0 THEN real_name END FROM user_profiles WHERE user_id=u.id),u.name) AS user_name,w.name AS worker_name FROM jobs j LEFT JOIN users u ON u.id=j.user_id LEFT JOIN workers w ON w.id=j.worker_id WHERE '+where+' ORDER BY j.created DESC,j.id DESC LIMIT ? OFFSET ?',[*args,page_size,(page-1)*page_size])]
         for row in rows:
             row['params']=json.loads(row['params'])
             preset=preset_map.get(row['preset'],{})
@@ -680,7 +986,7 @@ def team_artworks(user_id:str='',kind:str='',worker_id:str='',preset:str='',stat
 def team_artwork_media(mid:str,u=Depends(admin)):
     with db() as c:m=c.execute('SELECT m.* FROM media m JOIN jobs j ON j.id=m.job_id WHERE m.id=?',(mid,)).fetchone()
     if not m:fail(404,'作品不存在')
-    return FileResponse(m['path'],media_type=m['mime'],filename=Path(m['path']).name,content_disposition_type='inline')
+    return FileResponse(local_io.require(m),media_type=m['mime'],filename=Path(m['path']).name,content_disposition_type='inline')
 
 class QueueMove(BaseModel):
     job_id:str
@@ -690,8 +996,10 @@ class QueueMove(BaseModel):
 def move_queue(body:QueueMove,u=Depends(admin)):
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
-        ids=[r['id'] for r in c.execute("SELECT id FROM jobs WHERE status='queued' ORDER BY COALESCE(queue_order,created),created,id")]
+        ids=[r['id'] for r in c.execute("SELECT id FROM jobs WHERE status='queued' ORDER BY queue_tier,COALESCE(queue_order,created),created,id")]
         if body.job_id not in ids or (body.before_id is not None and body.before_id not in ids):fail(409,'队列已变化，请刷新后重试；只能调整排队任务')
+        if body.before_id and c.execute('SELECT queue_tier FROM jobs WHERE id=?',(body.job_id,)).fetchone()[0] != c.execute('SELECT queue_tier FROM jobs WHERE id=?',(body.before_id,)).fetchone()[0]:
+            fail(409,'请在相同优先级内调整排队顺序')
         if body.job_id==body.before_id:return {'ok':True}
         ids.remove(body.job_id)
         ids.insert(ids.index(body.before_id) if body.before_id else len(ids),body.job_id)
@@ -727,18 +1035,22 @@ def admin_task(jid:str,u=Depends(user)):
             m=c.execute('SELECT id,mime,size FROM media WHERE id=? AND user_id=? AND job_id IS NULL',(mid,row['user_id'])).fetchone()
             row['inputs'].append({'index':index+1,'id':mid,'mime':m['mime'] if m else 'image/png','size':m['size'] if m else None,'url':f'/api/lan/admin/tasks/{jid}/inputs/{index}' if m else None})
         row['outputs']=[{'id':m['id'],'mime':m['mime'],'size':m['size'],'url':('/api/lan/admin/artworks/media/' if u['role']=='admin' else '/api/lan/media/')+m['id']} for m in c.execute('SELECT id,mime,size FROM media WHERE job_id=?',(jid,))]
-        row['position']=c.execute("SELECT COUNT(*) FROM jobs WHERE status='queued' AND (COALESCE(queue_order,created),created,id)<=(?,?,?)",(row.get('queue_order') if row.get('queue_order') is not None else row['created'],row['created'],row['id'])).fetchone()[0] if row['status']=='queued' else None
+        row['position']=c.execute("SELECT COUNT(*) FROM jobs WHERE status='queued' AND (queue_tier,COALESCE(queue_order,created),created,id)<=(?,?,?,?)",(row['queue_tier'],row.get('queue_order') if row.get('queue_order') is not None else row['created'],row['created'],row['id'])).fetchone()[0] if row['status']=='queued' else None
     preset=next((p for p in PRESETS if p['id']==row['preset']),{})
     with db() as c:
         row['estimate']=estimates.estimate(c,preset,row['params'],row['worker_id'],jid) if row['worker_id'] and preset else None
-        row['estimated_worker_name']=row.get('worker_name')
-        if row['status']=='queued' and preset.get('engine')!='codex':
+        if row['status']=='queued':
+            from .queue_wait import waiting
+            cloud_ids = cloud_service.market.cloud_ids() | {cloud_service.config().get('worker_id')}
+            row['estimated_wait_seconds'] = waiting(c,jid,PRESETS,cloud_ids,routing_allowed)
+        row['estimated_worker_name']=LAB_NODE if row['preset']==LAB_MODEL else row.get('worker_name')
+        if row['status']=='queued' and preset and preset.get('engine')!='codex':
             options=routing_candidates(c,preset,row['params'])
             choice=next((v for v in options if v['available'] and v['estimate'] and (not row['params'].get('target_worker_id') or row['params']['target_worker_id']==v['worker_id'])),None)
             if choice:row.update(estimate=choice['estimate'],estimated_worker_name=choice['worker_name'])
     row.update(model=preset.get('model',row['preset']),kind=preset.get('kind',''),engine=preset.get('engine',''))
     terminal=row['status'] in ('succeeded','failed','cancelled')
-    end=row['updated'] if terminal else now
+    end=row['updated'] if terminal or row['status']=='uncertain' else now
     row.update(at=now,finished=row['updated'] if terminal else None,
         wait_seconds=max(0,int((row['started'] or end)-row['created'])),
         execution_seconds=max(0,int((row['generated_at'] or end)-row['started'])) if row['started'] else None)
@@ -756,7 +1068,7 @@ def admin_task_input(jid:str,index:int,u=Depends(user)):
         if index<0 or index>=len(ids):fail(404,'参考图不存在')
         m=c.execute('SELECT * FROM media WHERE id=? AND user_id=? AND job_id IS NULL',(ids[index],row['user_id'])).fetchone()
         if not m:fail(404,'参考图不存在')
-    return FileResponse(m['path'],media_type=m['mime'],filename=Path(m['path']).name,content_disposition_type='inline')
+    return FileResponse(local_io.require(m),media_type=m['mime'],filename=Path(m['path']).name,content_disposition_type='inline')
 
 @app.get('/api/admin/overview')
 def compute_overview(u=Depends(admin)):
@@ -765,15 +1077,16 @@ def compute_overview(u=Depends(admin)):
         devices=[dict(r) for r in c.execute('SELECT id,name,enabled,last_seen,info FROM workers ORDER BY name')]
         rows=[dict(r) for r in c.execute("""SELECT j.id,j.preset,j.status,j.cancel_requested,j.queue_order,j.worker_id,j.created,j.started,j.updated,j.error,j.params,COALESCE((SELECT CASE WHEN length(real_name)>0 THEN real_name END FROM user_profiles WHERE user_id=u.id),u.name) AS user_name,w.name AS worker_name
             FROM jobs j LEFT JOIN users u ON u.id=j.user_id LEFT JOIN workers w ON w.id=j.worker_id
-            WHERE j.status IN ('queued','assigned','running','collecting','uncertain') ORDER BY CASE WHEN j.status='queued' THEN 1 ELSE 0 END,COALESCE(j.queue_order,j.created),j.created,j.id""")]
+            WHERE j.status IN ('queued','assigned','running','collecting','uncertain') ORDER BY CASE WHEN j.status='queued' THEN 1 ELSE 0 END,j.queue_tier,COALESCE(j.queue_order,j.created),j.created,j.id""")]
     presets={p['id']:p for p in PRESETS}
     for row in rows:
         params=json.loads(row.pop('params') or '{}')
         preset=presets.get(row['preset'],{})
         row['title']=params.get('prompt','')[:240] or preset.get('name',row['preset'])
         row['model']=preset.get('model',row['preset'])
-        row['engine']=preset.get('engine','')
-        row['elapsed_seconds']=max(0,int(now-(row['started'] or row['created'])))
+        row['engine']='api' if params.get('provider')=='openai_api' else preset.get('engine','')
+        end=row['updated'] if row['status']=='uncertain' else now
+        row['elapsed_seconds']=max(0,int(end-(row['started'] or row['created'])))
     for device in devices:
         device['info']=json.loads(device['info'])
         device['online']=now-device['last_seen']<45
@@ -833,3 +1146,38 @@ register_canvas(
 
 from .voice import register as register_voice
 register_voice(app, db, admin, DATA)
+
+from .api_retry import register as register_api_retry
+register_api_retry(app, db, admin, DATA)
+
+from .private_image import register as register_private_image
+register_private_image(app, db, admin)
+
+if os.environ.get('COMFYLAN_PRIVATE_CHILD') != '1' and os.name=='nt' and os.environ.get('FRAMEWEAVE_PRIVATE_HOST') and os.environ.get('FRAMEWEAVE_PRIVATE_GPU'):
+    from .studio_privacy.private_routes import register as register_private_routes
+    from .studio_privacy.original_gateway import register_gateway as register_private_gateway
+    private_sessions = register_private_routes(app, admin)
+    register_private_gateway(app, private_sessions, user, admin, db)
+elif os.environ.get('COMFYLAN_PRIVATE_CHILD') != '1':
+    @app.get('/api/privacy/status')
+    def privacy_disabled(u=Depends(admin)):
+        return {'enabled':False, 'available':False}
+    @app.post('/api/privacy/enable')
+    def privacy_unavailable(u=Depends(admin)):
+        fail(503,'当前部署未启用独立无痕运行环境')
+from .flux_review import install as install_flux_review
+install_flux_review(app,db,admin,worker,assigned,fail)
+
+if os.environ.get('COMFYLAN_PRIVATE_CHILD') != '1':
+    from .generation_api import install as install_generation_api
+    install_generation_api(app, db, user)
+
+if os.environ.get('COMFYLAN_PRIVATE_CHILD') != '1':
+    from .laboratory import install as install_lab
+    install_lab(app, db, user, DATA)
+
+
+if local_io.ENABLED:
+    @app.get('/api/admin/local-store',include_in_schema=False)
+    def storage_health(u=Depends(admin)):
+        return local_io.health(db)

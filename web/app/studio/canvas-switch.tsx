@@ -2,7 +2,6 @@
 
 import { forwardRef, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Layers3 } from "lucide-react";
 import styles from "./canvas-switch.module.css";
 
 interface CanvasSwitchProps { isAdmin: boolean; available: boolean }
@@ -61,7 +60,6 @@ export const CanvasSwitch = forwardRef<HTMLButtonElement, CanvasSwitchProps>(fun
     }
 
     const mark = <span className={styles.mark} data-morph={phase === "morph" || phase === "cover"} aria-hidden="true">
-        <Layers3 size={21} className={styles.layers}/>
         <svg className={styles.canvas} width="23" height="23" viewBox="0 0 64 64" fill="currentColor"><path d="M32 8L58 54H46L32 29L18 54H6L32 8Z"/><path d="M32 40L40 54H24L32 40Z"/></svg>
     </span>;
     return <>

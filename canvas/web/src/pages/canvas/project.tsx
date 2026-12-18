@@ -1,3 +1,4 @@
+import { isSingleImageModel } from "@/lib/platform-image-count";
 import { getPlatformJob, cancelPlatformGeneration } from "@/services/api/platform-generation";
 import { platformMediaUrl } from "@/services/api/platform";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -2462,7 +2463,8 @@ function InfiniteCanvasPage() {
 
             try {
                 if (mode === "image") {
-                    const count = getGenerationCount(generationConfig.count);
+                    const count = isSingleImageModel(generationConfig.model || generationConfig.imageModel)
+                        ? 1 : getGenerationCount(generationConfig.count);
                     const isConfigNode = sourceNode?.type === CanvasNodeType.Config;
                     const isImageNode = sourceNode?.type === CanvasNodeType.Image;
                     const isEmptyImageNode = isImageNode && !sourceNode?.metadata?.content;

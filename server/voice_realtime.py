@@ -48,8 +48,7 @@ async def guarded_generate(p):
    try:d=json.loads(audit.read_text('utf-8'))
    except Exception:d={}
    d['exception_type']=type(exc).__name__;d['connection_attempt']=attempt+1
-   import socket,urllib.parse
-   d['host']=socket.gethostname();d['proxy_port']=urllib.parse.urlparse(p.get('proxy') or '').port
+   d['proxy_enabled']=bool(p.get('proxy'))
    oe=getattr(exc,'os_error',None);d['os_errno']=getattr(oe,'errno',None);d['os_reason']=getattr(oe,'strerror',None)
    if isinstance(exc,aiohttp.ClientResponseError):d['http_status']=exc.status
    try:audit.write_text(json.dumps(d),encoding='utf-8')

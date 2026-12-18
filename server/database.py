@@ -6,6 +6,7 @@ must resolve it with their request key before repeating a write.
 import os
 import re
 import sqlite3
+from . import local_io
 import time
 from contextlib import contextmanager
 
@@ -50,10 +51,16 @@ def connect_primary(dsn, **kwargs):
 
 
 class Row(dict):
+    def __init__(self,value):
+        super().__init__(local_io.translate(value))
+
     def __getitem__(self, key):
         return list(self.values())[key] if isinstance(key, int) else super().__getitem__(key)
 
 
+from functools import lru_cache
+
+@lru_cache(maxsize=512)
 def bind_sql(statement):
     """Convert qmark bindings, preserving quoted question marks and comments."""
     import sqlparse
@@ -77,6 +84,14 @@ class PostgreSQL:
     def __init__(self, dsn):
         import psycopg
         from psycopg.rows import dict_row
+        self.pool_dsn=None
+        self.reuse=False
+        if local_io.ENABLED:
+            from .db_session import borrow
+            self.connection=borrow(dsn,os.environ.get('COMFYLAN_DB_SCHEMA','public'),connect_primary)
+            self.pool_dsn=dsn
+            self.reuse=True
+            return
         self.connection = connect_primary(dsn, row_factory=dict_row, connect_timeout=5,
                                          target_session_attrs='read-write', keepalives=1,
                                          keepalives_idle=5, keepalives_interval=3, keepalives_count=3)
@@ -88,6 +103,11 @@ class PostgreSQL:
         self.connection.execute("SET LOCAL lock_timeout = '20s'")
 
     def execute(self, statement, params=()):
+        if self.pool_dsn:
+            # Dedicated advisory lease connections must close on context exit.
+            if re.search(r'pg_(?:try_)?advisory_lock\s*\(',statement,re.I):
+                self.reuse=False
+            local_io.before_media(statement,params)
         if statement.strip().upper() == 'BEGIN IMMEDIATE':
             # Preserve existing SQLite serialized admission/quota checks across
             # all API replicas. This is a DB transaction lock, not a process lock.
@@ -117,7 +137,11 @@ class PostgreSQL:
         self.connection.rollback()
 
     def close(self):
-        self.connection.close()
+        if self.pool_dsn:
+            from .db_session import give_back
+            conn,self.connection=self.connection,None
+            if conn:give_back(self.pool_dsn,conn,self.reuse)
+        else:self.connection.close()
 
 
 class Cursor:
