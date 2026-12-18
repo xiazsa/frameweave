@@ -1,126 +1,149 @@
 # 映序 FrameWeave
 
-![映序：把生成组织成创作](docs/images/cover.svg)
+**给图像和短片创作者用的自托管工作台。** 在创作台试构图、试动作，在无限画布上把角色图、分镜和声音连起来。执行节点负责生成。关掉页面再回来，你仍能在自己的账号里查进度、找作品。
 
-将图像与视频生成、任务调度、素材管理和无限画布连接起来的 AIGC 创作平台。由 **xiazsa** 整理和扩展，工作台基于 ViewComfy，画布基于 Infinite Canvas。上游许可及归属见 [NOTICE](NOTICE.md)。
+[看 1 分 50 秒短片](https://xiazsa.github.io/xiazsa-lab/frameweave.html#film) · [拆解第 6 镜](https://xiazsa.github.io/xiazsa-lab/workflow.html?node=n124) · [下载正式版](https://github.com/xiazsa/frameweave/releases/latest) · [版本记录](CHANGELOG.md) · [生成 API](server/developer_assets/guide.md)
 
-> 这是移除生产配置与私人数据后的源码版本。仓库不包含真实作品、账号数据库、服务密钥、模型权重或预配置 GPU 环境。结构说明图与实际运行截图分别标注。
+![映序公开版创作台。左侧选择参考素材、填写描述，右侧设置模型、尺寸与时长。](docs/images/studio-real.png)
 
-## 2026.12.18 更新
+*公开版在空白数据库上的实际界面。截图时没有连接执行节点，右侧显示「等待兼容节点就绪」。*
 
-- 工作区整合创作台、作品筛选和下载、开发者中心、实验室与无限画布。个人存储面板显示已用空间和配额。
-- 开发者中心提供个人密钥、模型授权、到期和撤销、用量统计，以及可下载的 OpenAPI 文档和接入示例。
-- 画布中的 Image 2.6 每次限一张。相同账号、模型、提示词、参考图及尺寸的任务在排队或执行期间会被拦截。原请求重试使用同一个请求标识可取回已有任务。
-- 实验室包含两组可离线查看的 SVG 样例。实际重绘需要单独部署模型。生成通道、存储缓存和双节点配置都由部署者提供。
+## 《寄居蟹》第 6 镜用了哪些素材？
 
-[版本说明与升级注意事项](CHANGELOG.md) · [可选配置](docs/configuration.md) · [生成 API 指南](server/developer_assets/guide.md)
+租客发现住处到了公海。镜头沉入水下，观众才看清一只寄居蟹正背着整栋楼。房东对此的解释是「正常的地段浮动」。
 
-## 界面与创作案例
+在[只读画布](https://xiazsa.github.io/xiazsa-lab/workflow.html?node=n124)里打开这段视频，详情里列出了六份素材。两张分镜图、一张角色图、两张环境图，还有[一句旁白](https://xiazsa.github.io/xiazsa-lab/workflow.html?node=n164)。
 
-![真实创作台功能区](docs/images/studio-real.png)
+点开[首帧](https://xiazsa.github.io/xiazsa-lab/workflow.html?node=n57)和[尾帧](https://xiazsa.github.io/xiazsa-lab/workflow.html?node=n58)，比较楼在画面里的大小。再从尾帧往下看，[下一镜「背楼横行」](https://xiazsa.github.io/xiazsa-lab/workflow.html?node=n125)沿用了这张图。换掉它之前，就能知道哪些镜头值得一起复查。
 
-这张截图来自本版本的本机演示环境。数据库为空，未接入 GPU 执行端，界面会显示等待兼容节点就绪。
+作品集保留了这部短片的 **241 个节点和 652 条连线**。浏览和播放无需账号，也不会提交生成任务。短片媒体单独托管，源码安装后从空白项目开始。
 
-[查看图文案例](https://xiazsa.github.io/xiazsa-lab/frameweave.html) · [探索完整交互画布](https://xiazsa.github.io/xiazsa-lab/workflow.html)
+## 能用它做什么
 
-作品集中的《寄居蟹》只读工作流经作者指定公开，保留 241 个节点、652 条连线及原始布局，支持缩放、拖动、节点搜索和素材播放。作品媒体保存在独立的作品集仓库，不随本平台源码分发。
+| 创作时的问题 | 在映序里怎么做 |
+| --- | --- |
+| 有一张角色图和一张场景图，怎样分配用途？ | 在图生图里选择相应的参考模式。做视频时可改选首尾帧，界面会提示素材顺序和数量要求。 |
+| 想把上一次的结果接着用 | 在「我的作品」里筛选、预览和下载结果，或从画布素材库继续引用。 |
+| 担心按两次提交会多跑一条 | 同一请求超时后，携带原参数和原来的 `request_key` 重试。Image 2.6 还会检查同账号正在排队或执行的相同请求。 |
+| 提交后断线，是否该再跑一次？ | 先看任务状态。执行结果不明确时会保留待核实状态，便于查找已有结果，降低重复计费的风险。 |
+| 想把批处理脚本接进来 | 在开发者中心创建有期限和模型范围的个人密钥，提交任务、查询进度、取回媒体并查看用量。 |
 
-## 从想法到结果
+## 在本机运行
 
-| 环节 | 能力 | 对应代码 |
-|---|---|---|
-| 创作 | 预设选择、图片与视频任务提交 | `web/app/studio` |
-| 编排 | 画布节点、项目与素材组织 | `canvas/web/src` |
-| 执行 | 队列、Worker 心跳、结果回收与状态核实 | `server/app.py`、`worker/agent.py` |
-| 管理 | 账号权限、作品访问、画布配额 | `server/canvas.py` |
-| 扩展 | 语音、云 GPU 与独立执行端接入代码 | `server/voice.py`、`server/cloud_*.py` |
+先安装 Python 3.12 和带 npm 的 Node.js 24。以下步骤在 Windows、Python 3.12、Node.js 24 和 npm 11 下验证。请先下载并解压[正式版源码](https://github.com/xiazsa/frameweave/releases/latest)，或克隆本仓库。在包含 `run.py` 的目录打开 PowerShell。首次安装需要下载 Python 和 npm 依赖。
 
-![系统架构](docs/images/architecture.svg)
+只想试用界面时，无需 GPU、模型权重或付费密钥。完成下面三步即可登录、上传素材、编辑画布并查看 SVG 样例。实际生成图片或视频还需要[连接执行端](#连接执行端)。
 
-浏览器通过 Next.js 访问 FastAPI，Worker 主动连接平台并对接 ComfyUI。API 保存任务状态与媒体索引。画布前端由 API 提供静态资源，经工作台的同源路径访问。
+默认服务只监听本机。下列步骤使用两个终端，分别运行 API 和工作台。公开源码不含账号库、服务密钥、模型权重或预配置的 GPU 环境。
 
-## 本机启动
+### 1. 启动 API
 
-建议使用 Python 3.12、Node.js 24 和 npm 11。以下 PowerShell 命令从仓库根目录执行。首次安装需要联网下载依赖。启动工作台无需模型或付费密钥。
-
-### 1. API 与管理员
+在第一个终端执行。`server.bootstrap` 会交互式创建首位管理员，密码至少 12 个字符。已有账号时跳过这一行。
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python -m server.bootstrap
-python run.py
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m server.bootstrap
+.\.venv\Scripts\python.exe run.py
 ```
 
-初始化会交互式要求管理员密码，无共享默认密码。已有账号时拒绝再次初始化。API 默认仅监听 `127.0.0.1:8091`，数据默认写入 `data/`。`.env.example` 是变量清单，程序不会自动读取根目录 `.env`，请在进程环境中设置变量。
+保持第一个终端运行。打开 [API 健康检查](http://127.0.0.1:8091/api/health)，确认 `ok` 为 `true`。默认使用 SQLite，数据库和上传文件写入 `data/`。
 
-### 2. 构建画布
+### 2. 构建无限画布
 
-在另一个终端从仓库根目录执行下列命令。
+在仓库根目录打开第二个终端。画布构建后由 API 服务提供，无需另开前端端口。
 
 ```powershell
-cd canvas/web
-npm ci --ignore-scripts
-$env:VITE_BASE='/api/lan/canvas-app/'
-$env:VITE_PLATFORM_API='/api/lan'
-npm run build
+Push-Location canvas/web
+npm.cmd ci --ignore-scripts
+$env:VITE_BASE = '/api/lan/canvas-app/'
+$env:VITE_PLATFORM_API = '/api/lan'
+npm.cmd run build
+Pop-Location
 ```
 
-产物位于 `canvas/web/dist`，API 会从此目录提供画布。没有构建产物时，画布入口不可用。画布子目录内的 npm 配置兼容现有的组件对等依赖，只作用于该子项目。
+### 3. 打开工作台
 
-### 3. 工作台
-
-在另一个终端从仓库根目录构建工作台。
+继续在第二个终端执行。`COMFYLAN_BACKEND_URL` 在构建时和运行时应指向同一个 API 服务。
 
 ```powershell
-cd web
-npm ci --ignore-scripts
-$env:COMFYLAN_BACKEND_URL='http://127.0.0.1:8091'
-$env:NEXT_PUBLIC_USER_MANAGEMENT='false'
-npm run build -- --webpack
-npm run start -- --hostname 127.0.0.1 --port 3000
+Set-Location web
+npm.cmd ci --ignore-scripts
+$env:COMFYLAN_BACKEND_URL = 'http://127.0.0.1:8091'
+$env:NEXT_PUBLIC_USER_MANAGEMENT = 'false'
+npm.cmd run build -- --webpack
+npm.cmd run start -- --hostname 127.0.0.1 --port 3000
 ```
 
-打开 `http://127.0.0.1:3000/studio`，使用刚创建的管理员登录。工作台的 `/api/lan/*` 代理到 API 的 `/api/*`。需要更改 API 地址时，在工作台构建与运行环境中都设置后端变量。
+访问 [http://127.0.0.1:3000/studio](http://127.0.0.1:3000/studio)，用第 1 步的账号登录。可以先建一张空白画布，再从实验室查看「山与月」和「日出」两组样例。
 
-## 接入生成能力
+## 连接执行端
 
-源码启动不会自动得到模型或计算资源。你需要自己的 ComfyUI 执行环境，安装 `server/workflows.py` 所需节点与模型，并确保工作流与实际环境匹配。
+本地生成需要独立运行的 ComfyUI。先核对[工作流](server/workflows.py)所需的自定义节点、模型和文件名，再由管理员打开「管理后台 → 计算节点 → 设备列表 → 添加设备」。一次性配对码在 30 分钟内有效。
 
-管理员在平台获取配对码，执行端向 `/api/worker/register` 提交配对码与名称，取得一次性返回的 Worker token。将 `worker/config.example.json` 复制为被 Git 忽略的 `worker/config.json`，填写真实 token 与执行端地址，再运行：
+**同一台 Windows 电脑上首次配对**时，保持 API 在默认端口运行，在仓库根目录打开新的 PowerShell 终端。下列命令读取[配置模板](worker/config.example.json)，将配对码换成执行端令牌，写入 Git 已忽略的 `worker/config.json`。该文件含明文令牌，请限制读取权限。已有配置的设备跳过这一步。
 
 ```powershell
-python -m worker.agent --config worker/config.json
+& {
+    $ErrorActionPreference = 'Stop'
+    $file = Join-Path (Get-Location) 'worker/config.json'
+    if (Test-Path -LiteralPath $file) { throw '已有设备配置，请勿重复配对。' }
+    $cfg = Get-Content -LiteralPath 'worker/config.example.json' -Raw | ConvertFrom-Json
+    $pair = Read-Host '一次性配对码' -AsSecureString
+    $payload = @{
+        name = 'local-worker'
+        code = [PSCredential]::new('pair', $pair).GetNetworkCredential().Password
+    } | ConvertTo-Json
+    $device = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8091/api/worker/register' -ContentType 'application/json' -Body $payload
+    if (-not $device.token) { throw '设备注册未返回令牌。' }
+    $cfg.token = $device.token
+    [IO.File]::WriteAllText($file, ($cfg | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+}
 ```
 
-不要把真实 token 写进示例或提交到仓库。配对码和 Worker token 的用途不同，不能相互替代。
+确认配置中的 `comfy` 指向本机 ComfyUI（默认 `http://127.0.0.1:8188`），然后在同一终端启动执行端。
 
-## 部署与边界
+```powershell
+.\.venv\Scripts\python.exe -m worker.agent --config worker/config.json
+```
 
-- 本仓库优先提供独立源码与配置入口，使用 GPU 需自行准备运行环境。
-- 云 GPU 自动部署还依赖独立运行包、模型清单和引导脚本。部署所需的 `data/cloud-deploy` 未随仓库发布。缺少这些输入时预检应阻止租用，不能宣称已具备开箱即用的云部署能力。
-- 画布助手、订阅执行端及供应商接入需要额外配置。未配置的能力不可用。仓库未包含任何个人登录会话。
-- Windows 默认通过 DPAPI 保存服务凭据。Linux 部署需设置 `COMFYLAN_CLUSTER_KEY_FILE` 指向部署者自己的 Fernet 密钥文件。密钥必须放在源码目录之外。
-- SQLite 为默认存储。PostgreSQL / HA 属于高级部署路径，需独立完成数据库、仲裁与故障切换配置和验收。
-- 对公网部署前应配置 HTTPS、访问控制、备份及适用的域名手续。静态作品集与此生成平台是两个独立项目。
+在设备列表确认执行端上线，再选择兼容预设。跨机器部署时，默认的回环地址只在本机有效。请先配置可达且受保护的服务入口，向 `POST /api/worker/register` 发送 `code` 和 `name`。直连 API 时配置前缀为 `/api`，经工作台代理时为 `/api/lan`，注册路径也要相应调整。
 
-## 验证
+配对码、执行端令牌和开发者个人密钥各有用途。订阅执行端、付费服务、云 GPU、缓存和多节点部署见[可选配置](docs/configuration.md)。[.env.example](.env.example) 仅列出变量，根目录的 `.env` 不会被自动读取。不要把真实凭据写进示例、前端公开变量或 Git 历史。
 
-在独立 Python 环境中运行以下离线测试。测试会创建一个临时数据库和随机账号凭据，不调用实际生成服务。
+## 再次启动与升级
 
-~~~powershell
-python -m pytest -q tests
-cd canvas/web
-node --experimental-strip-types --test scripts/test-image-count.mjs
-npm run typecheck
-cd ../../web
-npm run lint
-node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json
-~~~
+下次使用时，在仓库根目录重新运行第 1 步的最后一行。在另一个终端进入 `web`，重新设置第 3 步的两个环境变量并运行最后一行。若已配置执行端，单独启动它。修改前端配置或更新源码后要重新构建。
 
-本版在 Windows 上验证了 SQLite 初始化、账号权限、图片上传、并发去重、开发者密钥的签发与撤销、画布版本冲突及实验室样例。两套前端均完成生产构建，浏览器使用临时账号验证了工作区和各页面跳转。工作台上游组件仍有 ESLint 警告，画布构建会提示较大的分块。真实 GPU 推理、计费接口、云租用、独立无痕进程和双机故障切换需在实际部署中另行验证。
+升级前备份数据库、媒体、配置和单独保管的解密材料，在副本上验证迁移。旧图片不会自动补齐内容摘要，详见[升级说明](CHANGELOG.md)。
 
-## 许可
+## 遇到问题
 
-保留 ViewComfy 的 [AGPL-3.0](LICENSE) 及 Infinite Canvas 的 [MIT](canvas/LICENSE)。第三方依赖各自遵循原有许可。项目更名不改变上游归属。具体见 [NOTICE](NOTICE.md)。
+| 现象 | 先检查 |
+| --- | --- |
+| 工作台能打开，登录请求失败 | 检查 `8091/api/health`，再访问[工作台代理的健康检查](http://127.0.0.1:3000/api/lan/health)。修改后端地址后重新构建并启动工作台。 |
+| 无限画布入口不可用 | 确认 `canvas/web/dist/index.html` 已生成。普通账号还需管理员开启画布权限。 |
+| 任务一直排队 | 查看执行端心跳、预设兼容性和已配置的通道。启动网页本身不会启动推理服务。 |
+
+## 代码与验证
+
+| 从哪里读起 | 负责的部分 |
+| --- | --- |
+| [工作区](web/public/workspace.html) · [创作台](web/app/studio) · [画布](canvas/web/src) | 页面导航、素材输入、节点编排 |
+| [任务 API](server/app.py) · [重复检查](server/image26_guard.py) · [执行端](worker/agent.py) | 任务登记、领取、回传与异常处理 |
+| [画布存储](server/canvas.py) · [开发者 API](server/generation_api.py) | 账号权限、版本冲突、配额和密钥授权 |
+
+完成安装后，在仓库根目录另开一个 PowerShell 终端运行离线测试。
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests
+node --experimental-strip-types --test canvas/web/scripts/test-image-count.mjs
+```
+
+测试使用临时数据库和随机凭据，不调用推理服务。覆盖范围包括跨账号访问、重复上传、并发提交、画布版本冲突和密钥撤销。
+
+本次重新安装后，9 项后端测试和 2 项画布测试通过。两套前端都能构建。测试环境还验证了浏览器登录、各工作区切换、执行端注册和配对码不可复用。当前依赖会给出弃用、动态依赖和前端分块大小警告。实际 GPU 推理、外部计费接口、云租用与数据库故障切换需要在目标环境单独验收。
+
+## 来源与许可
+
+由 [xiazsa](https://github.com/xiazsa) 在 [ViewComfy](https://github.com/ViewComfy/ViewComfy) 和 [Infinite Canvas](canvas/LICENSE) 基础上扩展。工作台沿用 [AGPL-3.0](LICENSE)，画布保留 [MIT 许可](canvas/LICENSE)。详见 [NOTICE](NOTICE.md) 和 [第三方声明](docs/third-party-notices.md)。作品集中的短片、画面与音频需另行取得使用许可。
